@@ -45,21 +45,17 @@ def upgrade() -> None:
         "clients",
         "NOT (is_group AND group_id IS NOT NULL)",
     )
-    op.execute(
-        """
+    op.execute("""
         UPDATE clients
         SET is_group = true
         WHERE deleted_at IS NULL
           AND is_system = false
           AND inn = client_code::text
-        """
-    )
+        """)
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "ck_clients_not_group_and_member", "clients", type_="check"
-    )
+    op.drop_constraint("ck_clients_not_group_and_member", "clients", type_="check")
     op.drop_constraint("fk_clients_group_id", "clients", type_="foreignkey")
     op.drop_index("idx_clients_group_id", table_name="clients")
     op.drop_column("clients", "group_id")
