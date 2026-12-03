@@ -336,7 +336,7 @@ async def create_client(
             "CONFLICT",
             f"Клиент с кодом {body.client_code} уже есть",
         ) from exc
-    return to_list_item(await get_client(db, client.id), with_members=True)
+    return await _fresh_list_item(db, client.id)
 
 
 async def update_client(
@@ -367,7 +367,13 @@ async def update_client(
         details=details,
     )
     await db.commit()
-    return to_list_item(await get_client(db, client.id), with_members=True)
+    return await _fresh_list_item(db, client.id)
+
+
+async def _fresh_list_item(db: AsyncSession, client_id: UUID) -> ClientListItem:
+    """Перечитать карточку: сессия не сбрасывает связи после commit."""
+    db.expire_all()
+    return to_list_item(await get_client(db, client_id), with_members=True)
 
 
 async def _assign_group(
@@ -489,7 +495,7 @@ async def set_members(
         details={"members": len(unique)},
     )
     await db.commit()
-    return to_list_item(await get_client(db, group.id), with_members=True)
+    return await _fresh_list_item(db, group.id)
 
 
 async def system_client(db: AsyncSession) -> Client:

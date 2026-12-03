@@ -1,7 +1,7 @@
 """Coverage inputs for an approval line.
 
-Three statements cover the whole page: the related-article chain,
-active normatives grouped by client, product and warehouse, and
+Four statements cover the whole page: the client basket, the related-article
+chain, active normatives grouped by client, product and warehouse, and
 shipments grouped by client, product, warehouse and month. Months of
 cover are calculated in the UI.
 

@@ -6,11 +6,13 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
 from app.models.actual_shipment import ActualShipment
 from app.models.client import Client
 from app.models.normative import Normative
+from app.models.object import Object
 from app.models.product import Product
 from app.services.approval_reference import ReferenceKey, load_item_references
 from app.services.client_analytics import get_client_analytics
@@ -244,111 +246,133 @@ async def test_group_slice_includes_member_shipments_and_sibling_normative(
     member_id = uuid4()
     code = 7705000000 + int(suffix[:4], 16) % 1000
     product_code = catalog["product_code"]
-    async with AsyncSessionLocal() as session:
-        product = await session.get(Product, product_code)
-        assert product is not None
-        session.add_all(
-            [
-                Client(
-                    id=group_id,
-                    client_code=code,
-                    inn=str(code),
-                    name=f"Группа {suffix}",
-                    is_active=True,
-                    is_group=True,
-                ),
-                Client(
-                    id=member_id,
-                    client_code=code + 1,
-                    inn=f"{code + 1:012d}",
-                    name=f"Участник {suffix}",
-                    is_active=True,
-                    is_group=False,
-                    group_id=group_id,
-                ),
-            ]
-        )
-        await session.flush()
-        session.add(
-            Normative(
-                product_code=product_code,
-                warehouse_code=catalog["warehouse_code"],
-                quantity=Decimal("5"),
-                unit="т",
-                client_name=f"Участник {suffix}",
-                client_id=member_id,
-                expiry_date=date(2099, 1, 1),
-                category="A",
+    previous_point: str | None = None
+    pinned = False
+    try:
+        async with AsyncSessionLocal() as session:
+            product = await session.get(Product, product_code)
+            warehouse = await session.get(Object, catalog["warehouse_code"])
+            assert product is not None
+            assert warehouse is not None
+            point = suffix[:4].upper()
+            occupant = await session.scalar(
+                select(Object).where(
+                    Object.loading_point == point,
+                    Object.code != warehouse.code,
+                )
             )
-        )
-        session.add(
-            ActualShipment(
-                client_id=member_id,
-                product_code=product_code,
-                quantity=Decimal("1000"),
-                unit="кг",
-                shipment_date=date(2026, 8, 15),
-                loading_point="GROUP1",
-                uploaded_by=test_user.id,
+            if occupant is not None:
+                occupant.loading_point = None
+            previous_point = warehouse.loading_point
+            warehouse.loading_point = point
+            pinned = True
+            session.add_all(
+                [
+                    Client(
+                        id=group_id,
+                        client_code=code,
+                        inn=str(code),
+                        name=f"Группа {suffix}",
+                        is_active=True,
+                        is_group=True,
+                    ),
+                    Client(
+                        id=member_id,
+                        client_code=code + 1,
+                        inn=f"{code + 1:012d}",
+                        name=f"Участник {suffix}",
+                        is_active=True,
+                        is_group=False,
+                        group_id=group_id,
+                    ),
+                ]
             )
-        )
-        await session.commit()
-
-    async with AsyncSessionLocal() as session:
-        opened = await get_client_analytics(
-            session,
-            client_id=member_id,
-            date_from=date(2026, 6, 1),
-            date_to=date(2026, 11, 30),
-            warehouse_codes=None,
-            product_codes=None,
-            include_related=False,
-            granularity="month",
-            today=date(2026, 11, 25),
-        )
-        references = await load_item_references(
-            session,
-            [
-                ReferenceKey(
-                    client_id=group_id,
+            await session.flush()
+            session.add(
+                Normative(
                     product_code=product_code,
                     warehouse_code=catalog["warehouse_code"],
+                    quantity=Decimal("5"),
                     unit="т",
-                    weight_kg=product.weight_kg or Decimal("0"),
+                    client_name=f"Участник {suffix}",
+                    client_id=member_id,
+                    expiry_date=date(2099, 1, 1),
+                    valid_from=date(2026, 1, 1),
+                    category="A",
                 )
-            ],
-            today=date(2026, 11, 25),
-        )
-    assert opened.group_id == group_id
-    assert opened.group_name == f"Группа {suffix}"
-    assert opened.member_names == [f"Участник {suffix}"]
-    assert any(item.product_code == product_code for item in opened.products)
-    reference = references[
-        ReferenceKey(
-            client_id=group_id,
-            product_code=product_code,
-            warehouse_code=catalog["warehouse_code"],
-            unit="т",
-            weight_kg=product.weight_kg or Decimal("0"),
-        )
-    ]
-    assert reference.sibling_nz == Decimal("5")
-    assert reference.coverage.monthly_sales is not None
-    assert reference.coverage.monthly_sales > 0
-
-    async with AsyncSessionLocal() as session:
-        await session.execute(
-            ActualShipment.__table__.delete().where(
-                ActualShipment.client_id == member_id
             )
-        )
-        await session.execute(
-            Normative.__table__.delete().where(Normative.client_id == member_id)
-        )
-        member = await session.get(Client, member_id)
-        group = await session.get(Client, group_id)
-        if member is not None:
-            await session.delete(member)
-        if group is not None:
-            await session.delete(group)
-        await session.commit()
+            session.add(
+                ActualShipment(
+                    client_id=member_id,
+                    product_code=product_code,
+                    quantity=Decimal("1000"),
+                    unit="кг",
+                    shipment_date=date(2026, 8, 15),
+                    loading_point=point,
+                    uploaded_by=test_user.id,
+                )
+            )
+            await session.commit()
+
+        async with AsyncSessionLocal() as session:
+            opened = await get_client_analytics(
+                session,
+                client_id=member_id,
+                date_from=date(2026, 6, 1),
+                date_to=date(2026, 11, 30),
+                warehouse_codes=None,
+                product_codes=None,
+                include_related=False,
+                granularity="month",
+                today=date(2026, 11, 25),
+            )
+            references = await load_item_references(
+                session,
+                [
+                    ReferenceKey(
+                        client_id=group_id,
+                        product_code=product_code,
+                        warehouse_code=catalog["warehouse_code"],
+                        unit="т",
+                        weight_kg=product.weight_kg or Decimal("0"),
+                    )
+                ],
+                today=date(2026, 11, 25),
+            )
+        assert opened.group_id == group_id
+        assert opened.group_name == f"Группа {suffix}"
+        assert opened.member_names == [f"Участник {suffix}"]
+        assert any(item.code == product_code for item in opened.products)
+        reference = references[
+            ReferenceKey(
+                client_id=group_id,
+                product_code=product_code,
+                warehouse_code=catalog["warehouse_code"],
+                unit="т",
+                weight_kg=product.weight_kg or Decimal("0"),
+            )
+        ]
+        assert reference.sibling_nz == Decimal("5")
+        assert reference.coverage.monthly_sales is not None
+        assert reference.coverage.monthly_sales > 0
+    finally:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                ActualShipment.__table__.delete().where(
+                    ActualShipment.client_id == member_id
+                )
+            )
+            await session.execute(
+                Normative.__table__.delete().where(Normative.client_id == member_id)
+            )
+            member = await session.get(Client, member_id)
+            group = await session.get(Client, group_id)
+            if member is not None:
+                await session.delete(member)
+            if group is not None:
+                await session.delete(group)
+            if pinned:
+                warehouse = await session.get(Object, catalog["warehouse_code"])
+                if warehouse is not None:
+                    warehouse.loading_point = previous_point
+            await session.commit()
