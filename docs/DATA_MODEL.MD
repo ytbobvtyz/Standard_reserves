@@ -1628,6 +1628,8 @@ EXECUTE FUNCTION trigger_create_normative();
 | 36 | `0036_user_logged_in.py` | Тип события `user_logged_in` в журнале |
 | 37 | `0037_client_groups.py` | `clients.is_group`, `clients.group_id`. Группа — карточка, у которой ИНН равен КССС |
 
+Таблица `clients` в ER-диаграмме выше не повторяется. Поля, связи и правило группы — `docs/CLIENTS_SPEC.MD` §2. Слово «группа» там — несколько юрлиц на одной карточке. «Группа артикулов» на дашборде логиста — это `parent_code` / `children_code`, другая сущность.
+
 Начальные пользователи и объекты заполняются скриптом `backend/scripts/seed_data.py`, а не миграцией.
 
 11. НАЧАЛЬНЫЕ ДАННЫЕ
