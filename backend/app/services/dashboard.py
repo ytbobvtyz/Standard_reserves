@@ -1057,6 +1057,7 @@ async def get_top_clients(
             ),
             nz_quantity=_quantize_mass(Decimal(str(bucket["total"])), unit),
             is_other=False,
+            is_group=str(bucket["inn"]) == str(bucket["code"]),
         )
         for client_id, bucket in visible
     ]

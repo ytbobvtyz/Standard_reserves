@@ -227,7 +227,8 @@ export function ProductionRequestsTab({
       title: 'ID клиента (КССС)',
       dataIndex: 'client_code',
       width: 160,
-      render: (value?: number | null) => value ?? '—',
+      render: (value: number | null | undefined, record) =>
+        record.client_is_group ? '—' : (value ?? '—'),
     },
     {
       title: 'Клиент',

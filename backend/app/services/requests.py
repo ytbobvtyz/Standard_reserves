@@ -43,6 +43,7 @@ from app.schemas.request import (
 )
 from app.schemas.user import UserBrief
 from app.services.activity import record_request_activity
+from app.services.client_groups import normative_subject
 from app.services.clients import require_client
 from app.services.coefficients import CoefficientSet, item_coefficient_fields
 from app.services.pallet import ceil_to_pallet
@@ -539,6 +540,8 @@ async def create_request(
     items = await apply_pallet_rounding(db, body.items)
 
     client = await require_client(db, body.client_id)
+    if body.request_type == "normative":
+        client = await normative_subject(db, client)
     request = Request(
         request_type=body.request_type,
         status="draft",
@@ -569,6 +572,8 @@ async def update_draft(
 ) -> Request:
     if body.client_id is not None:
         client = await require_client(db, body.client_id)
+        if request.request_type == "normative":
+            client = await normative_subject(db, client)
         request.client_id = client.id
         request.client_name = client.name
     if body.comment is not None:

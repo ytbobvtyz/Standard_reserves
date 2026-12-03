@@ -26,6 +26,7 @@ class ProductionRequestListItem(BaseModel):
     uploaded_by: UserBrief
     client_id: UUID
     client_code: int | None = None
+    client_is_group: bool = False
     client_name: str | None = None
     client_directory_name: str | None = None
     valid_from: date

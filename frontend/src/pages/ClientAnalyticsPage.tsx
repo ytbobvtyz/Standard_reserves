@@ -8,6 +8,7 @@ import { getApiErrorMessage } from '../api/client'
 import { referencesApi } from '../api/references'
 import type { ClientAnalyticsData } from '../api/types'
 import { ClientAutocomplete } from '../components/clients/ClientAutocomplete'
+import { GroupMemberFilter } from '../components/analytics/GroupMemberFilter'
 import { ClientConsumptionChart } from '../components/analytics/ClientConsumptionChart'
 import { ClientCoverageTables } from '../components/analytics/ClientCoverageTables'
 import { chartBlocked } from '../components/analytics/clientAnalytics'
@@ -41,6 +42,7 @@ export function ClientAnalyticsPage() {
   const [includeRelated, setIncludeRelated] = useState(true)
   const [selectedWarehouses, setSelectedWarehouses] = useState<number[] | null>(null)
   const [selectedProducts, setSelectedProducts] = useState<number[] | null>(null)
+  const [memberIds, setMemberIds] = useState<string[] | null>(null)
   const [data, setData] = useState<ClientAnalyticsData | null>(null)
   const [thresholds, setThresholds] = useState<CoverageThresholds>(DEFAULT_COVERAGE_THRESHOLDS)
   const [loading, setLoading] = useState(false)
@@ -52,6 +54,7 @@ export function ClientAnalyticsPage() {
     setSeenClient(clientId)
     setSelectedWarehouses(null)
     setSelectedProducts(null)
+    setMemberIds(null)
     setData(null)
     setError(null)
     setGranularity('month')
@@ -99,7 +102,14 @@ export function ClientAnalyticsPage() {
         setSelectedProducts(next.length === data.products.length ? null : next)
       }
     }
-  }, [data, selectedProducts, selectedWarehouses])
+    if (memberIds !== null && data.members) {
+      const known = new Set(data.members.map((item) => item.id))
+      const next = memberIds.filter((id) => known.has(id))
+      if (next.length !== memberIds.length) {
+        setMemberIds(next.length === data.members.length ? null : next)
+      }
+    }
+  }, [data, memberIds, selectedProducts, selectedWarehouses])
 
   useEffect(() => {
     if (!clientId || !dateFrom || !dateTo) {
@@ -117,6 +127,7 @@ export function ClientAnalyticsPage() {
           date_to: dateTo,
           granularity,
           include_related: includeRelated,
+          ...(memberIds !== null ? { member_ids: memberIds } : {}),
           ...(selectedWarehouses !== null ? { warehouse_codes: selectedWarehouses } : {}),
           ...(selectedProducts !== null ? { product_codes: selectedProducts } : {}),
         })
@@ -143,6 +154,7 @@ export function ClientAnalyticsPage() {
     dateTo,
     granularity,
     includeRelated,
+    memberIds,
     selectedProducts,
     selectedWarehouses,
   ])
@@ -233,6 +245,15 @@ export function ClientAnalyticsPage() {
       </Card>
 
       {!clientId ? <Empty description="Выберите клиента" /> : null}
+      {clientId && data?.group_name ? (
+        <GroupMemberFilter
+          key={data.group_id ?? data.group_name}
+          groupName={data.group_name}
+          members={data.members ?? []}
+          selectedIds={memberIds}
+          onChange={setMemberIds}
+        />
+      ) : null}
       {clientId && data?.is_system ? (
         <Alert
           type="info"

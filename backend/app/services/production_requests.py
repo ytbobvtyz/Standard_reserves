@@ -30,6 +30,7 @@ from app.schemas.production_request import (
 )
 from app.schemas.user import UserBrief
 from app.services.activity import record_activity
+from app.services.client_groups import normative_subject
 from app.services.clients import resolve_production_client, system_client
 
 HEADERS = (
@@ -274,6 +275,7 @@ def _to_list_item(batch: ProductionRequest) -> ProductionRequestListItem:
         uploaded_by=UserBrief.model_validate(batch.uploader),
         client_id=batch.client_id,
         client_code=directory.client_code if directory is not None else None,
+        client_is_group=bool(directory.is_group) if directory is not None else False,
         client_name=batch.client_name,
         client_directory_name=directory.name if directory is not None else None,
         valid_from=batch.valid_from,
@@ -458,7 +460,9 @@ async def upload_batch(
         resolved_client: Client | None = None
         if not row_errors:
             try:
-                resolved_client = await resolve_production_client(db, row.client_code)
+                resolved_client = await normative_subject(
+                    db, await resolve_production_client(db, row.client_code)
+                )
             except ValueError as exc:
                 row_errors.append(str(exc))
         if row_errors:

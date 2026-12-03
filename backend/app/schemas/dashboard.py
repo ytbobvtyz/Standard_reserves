@@ -121,6 +121,7 @@ class TopClientItem(BaseModel):
     department_name: str | None = None
     nz_quantity: DecimalNumber
     is_other: bool = False
+    is_group: bool = False
 
 
 class TopClientsData(BaseModel):

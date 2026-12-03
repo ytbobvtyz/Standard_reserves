@@ -2,7 +2,7 @@ from datetime import date
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.common import DecimalNumber
 
@@ -42,6 +42,8 @@ class AnalyticsFilterClient(BaseModel):
     id: UUID
     name: str
     shipment_kg: DecimalNumber
+    is_group: bool = False
+    group_name: str | None = None
 
 
 class AnalyticsFilterWarehouse(BaseModel):
@@ -106,11 +108,21 @@ class ClientUnmatchedPoint(BaseModel):
     outside_normative: bool
 
 
+class ClientAnalyticsMember(BaseModel):
+    id: UUID
+    client_code: int
+    name: str
+
+
 class ClientAnalyticsData(BaseModel):
     client_id: UUID
     client_name: str
     department_name: str | None
     is_system: bool
+    group_id: UUID | None = None
+    group_name: str | None = None
+    member_names: list[str] = Field(default_factory=list)
+    members: list[ClientAnalyticsMember] = Field(default_factory=list)
     chart: ClientAnalyticsChart
     slice: ClientAnalyticsSlice
     warehouses: list[ClientWarehouseRow]

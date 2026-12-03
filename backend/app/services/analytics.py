@@ -26,6 +26,7 @@ from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.exceptions import APIError
 from app.models.actual_shipment import ActualShipment
@@ -878,27 +879,35 @@ async def get_analytics_filters(
     elif product_code is not None:
         shipment_window.append(ActualShipment.product_code == product_code)
 
+    group_client = aliased(Client)
     client_rows = (
         await db.execute(
             select(
                 Client.id.label("key"),
                 Client.name,
+                Client.is_group,
+                group_client.name.label("group_name"),
                 ActualShipment.quantity,
                 ActualShipment.unit,
                 Product.weight_kg,
             )
             .join(Client, Client.id == ActualShipment.client_id)
+            .outerjoin(group_client, group_client.id == Client.group_id)
             .join(Product, Product.code == ActualShipment.product_code)
             .where(*shipment_window, Client.deleted_at.is_(None))
         )
     ).all()
     client_names = {row.key: row.name for row in client_rows}
+    client_groups = {row.key: row.group_name for row in client_rows}
+    client_is_group = {row.key: bool(row.is_group) for row in client_rows}
     client_totals = _sum_kg(client_rows)
     clients = [
         AnalyticsFilterClient(
             id=client_id,
             name=client_names[client_id],
             shipment_kg=_round_kg(client_totals[client_id]),
+            is_group=client_is_group[client_id],
+            group_name=client_groups[client_id],
         )
         for client_id in client_totals
     ]

@@ -55,6 +55,11 @@ class Client(TimestampMixin, SoftDeleteMixin, Base):
             postgresql_using="gin",
             postgresql_ops={"name": "gin_trgm_ops"},
         ),
+        Index("idx_clients_group_id", "group_id"),
+        CheckConstraint(
+            "NOT (is_group AND group_id IS NOT NULL)",
+            name="ck_clients_not_group_and_member",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -83,5 +88,26 @@ class Client(TimestampMixin, SoftDeleteMixin, Base):
         default=False,
         server_default=text("false"),
     )
+    is_group: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    group_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("clients.id", ondelete="RESTRICT"),
+    )
 
     department: Mapped["Department | None"] = relationship("Department")
+    group: Mapped["Client | None"] = relationship(
+        "Client",
+        foreign_keys=[group_id],
+        remote_side=[id],
+        back_populates="members",
+    )
+    members: Mapped[list["Client"]] = relationship(
+        "Client",
+        foreign_keys=[group_id],
+        back_populates="group",
+    )

@@ -11,6 +11,13 @@ interface ShipmentSelectionTablesProps {
   onWarehousesChange: (codes: number[] | null) => void
 }
 
+function clientRowLabel(row: AnalyticsFilterClient): string {
+  if (row.group_name) {
+    return `${row.name} → группа «${row.group_name}»`
+  }
+  return row.name
+}
+
 function formatKg(value: number): string {
   return new Intl.NumberFormat('ru-RU', {
     minimumFractionDigits: 2,
@@ -85,7 +92,7 @@ export function ShipmentSelectionTables({
       width: 48,
       render: (_, row) => (
         <Checkbox
-          aria-label={`Клиент ${row.name}`}
+          aria-label={`Клиент ${clientRowLabel(row)}`}
           checked={clientSet.has(row.id)}
           onChange={(event) =>
             onClientsChange(nextIds(selectedClientIds, clientIds, row.id, event.target.checked))
@@ -93,7 +100,11 @@ export function ShipmentSelectionTables({
         />
       ),
     },
-    { title: 'Клиент', dataIndex: 'name' },
+    {
+      title: 'Клиент',
+      dataIndex: 'name',
+      render: (_value: string, row) => clientRowLabel(row),
+    },
     {
       title: 'Отгрузки, кг',
       dataIndex: 'shipment_kg',

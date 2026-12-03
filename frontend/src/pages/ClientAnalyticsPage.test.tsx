@@ -179,6 +179,30 @@ describe('ClientAnalyticsPage', () => {
     })
   })
 
+  it('reloads the chart without an unchecked group member', async () => {
+    getClientAnalytics.mockResolvedValue({
+      data: {
+        data: {
+          ...payload,
+          group_id: 'group-1',
+          group_name: 'АСТО',
+          members: [
+            { id: 'm1', client_code: 1, name: 'Авилон' },
+            { id: 'm2', client_code: 2, name: 'Гипер' },
+          ],
+        },
+      },
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Авилон' }))
+    await waitFor(() => {
+      expect(getClientAnalytics).toHaveBeenLastCalledWith(
+        CLIENT_ID,
+        expect.objectContaining({ member_ids: ['m2'] }),
+      )
+    })
+  })
+
   it('hides the chart when every article is cleared', async () => {
     renderPage()
     await screen.findByText('Нет в нормативе')

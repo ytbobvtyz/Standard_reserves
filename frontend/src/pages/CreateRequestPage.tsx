@@ -539,7 +539,10 @@ export function CreateRequestPage() {
                 noStyle
                 rules={[{ required: true, message: 'Укажите клиента' }]}
               >
-                <ClientAutocomplete pinned={pinnedClient} />
+                <ClientAutocomplete
+                  pinned={pinnedClient}
+                  selectGroup={requestType === 'normative'}
+                />
               </Form.Item>
               <Button
                 onClick={() => setClientModalOpen(true)}

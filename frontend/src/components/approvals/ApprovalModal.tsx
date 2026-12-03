@@ -505,16 +505,29 @@ export function ApprovalModal({
                   if (extra) {
                     lines.push(extra)
                   }
+                  if (record.sibling_nz != null && record.sibling_nz > 0) {
+                    lines.push(
+                      `У других карточек группы ещё действует норматив ${formatQuantity(record.sibling_nz, record.unit)} ${record.unit}.`,
+                    )
+                  }
                   const label = formatCoverage(months)
                   const marked = level === 'high' || level === 'low' || level === 'none'
                   return (
-                    <Tooltip title={lines.join(' ')}>
-                      {marked ? (
-                        <Tag color={level === 'high' ? 'success' : 'error'}>{label}</Tag>
-                      ) : (
-                        <span>{label}</span>
-                      )}
-                    </Tooltip>
+                    <Space direction="vertical" size={0}>
+                      <Tooltip title={lines.join(' ')}>
+                        {marked ? (
+                          <Tag color={level === 'high' ? 'success' : 'error'}>{label}</Tag>
+                        ) : (
+                          <span>{label}</span>
+                        )}
+                      </Tooltip>
+                      {record.sibling_nz != null && record.sibling_nz > 0 ? (
+                        <Typography.Text type="warning" style={{ fontSize: 12 }}>
+                          Ещё {formatQuantity(record.sibling_nz, record.unit)} {record.unit} у
+                          других карточек группы
+                        </Typography.Text>
+                      ) : null}
+                    </Space>
                   )
                 },
               },

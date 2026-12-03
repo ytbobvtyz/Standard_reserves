@@ -1146,7 +1146,7 @@ deleted_at	TIMESTAMP	❌	Soft delete (в списке скрыто)
 
 Чекбоксы страницы (LOG-061) не добавляют таблиц. `GET /analytics/filters` читает `actual_shipments` за шесть календарных месяцев, включая текущий, и соединяет их с `clients` (неудалённые) и `objects` (активный неудалённый склад с тем же `loading_point`). Сумма строки — килограммы. `client_ids` в динамике ограничивает только `actual_shipments`. `warehouse_codes` ограничивает `normatives.warehouse_code`, `available_balances_history.warehouse_code` и отгрузки по `loading_point` выбранных складов. Нет параметра — фильтр не применяется. `stock_product_codes` ограничивает `available_balances_history.product_code` и `actual_shipments.product_code` отмеченной цепочкой родственников (`parent_code` / `children_code`). Норматив остаётся на одном `product_code`.
 
-`GET /analytics/clients/{id}` тоже не добавляет таблиц и не читает остатки. Норматив — `normatives` этого `client_id`, реализация — `actual_shipments` этого клиента. Склад отгрузки — активный неудалённый `objects.loading_point`. Пункт без такого склада в склад не склеивается. Среднемесячная — предыдущие 6 календарных месяцев без текущего. Родственники (`parent_code` / `children_code`) в норматив не склеиваются; в среднемесячную артикула и среза входят только при `include_related`. Формулы — в API, раздел 6.11.5.
+`GET /analytics/clients/{id}` тоже не добавляет таблиц и не читает остатки. Для обычного клиента норматив — `normatives` этого `client_id`, реализация — `actual_shipments` этого клиента. Для группы и участника оба ряда читаются по корзине группы. Параметр `member_ids` оставляет в корзине карточку группы и отмеченных участников. Склад отгрузки — активный неудалённый `objects.loading_point`. Пункт без такого склада в склад не склеивается. Среднемесячная — предыдущие 6 календарных месяцев без текущего. Родственники (`parent_code` / `children_code`) в норматив не склеиваются; в среднемесячную артикула и среза входят только при `include_related`. Формулы — в API, раздел 6.11.5.
 
 `GET /dashboard/summary` дополнительно отдаёт `total_full_stock` и `total_available`: суммы `full_stock` и `available` в тоннах. Без `warehouse_code` / `department_id` / дат — все текущие `available_balances`. Склад режет по `warehouse_code`. Подразделение оставляет только пары склад + артикул из действующих НЗ (`normatives` → `clients.department_id`). `date_from` / `date_to` читают последний `available_balances_history.snapshot_date` в диапазоне; без дат история не используется. `unit` на эти два поля не действует.
 
@@ -1626,6 +1626,7 @@ EXECUTE FUNCTION trigger_create_normative();
 | 34 | `0034_admin_role_and_activity.py` | Роль `admin`, пользователь `admin` / `password`. Если `admin@company.ru` занят, почта `standart-reserve-admin@company.ru`. Колонки журнала в `events` |
 | 35 | `0035_request_expiry_changed.py` | Тип события `request_expiry_changed` в журнале |
 | 36 | `0036_user_logged_in.py` | Тип события `user_logged_in` в журнале |
+| 37 | `0037_client_groups.py` | `clients.is_group`, `clients.group_id`. Группа — карточка, у которой ИНН равен КССС |
 
 Начальные пользователи и объекты заполняются скриптом `backend/scripts/seed_data.py`, а не миграцией.
 

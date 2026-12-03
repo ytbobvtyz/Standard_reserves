@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AdminClientsPage } from './AdminClientsPage'
@@ -99,6 +99,8 @@ describe('AdminClientsPage', () => {
   it('lists clients and hides actions for the system row', async () => {
     renderPage()
     expect(await screen.findByText('ООО Ромашка')).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Группа' })).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Управление продаж' })).toBeTruthy()
     expect(screen.getByText('Общий клиент')).toBeTruthy()
     expect(screen.getByText('Без управления')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Изменить ООО Ромашка' })).toBeTruthy()
@@ -112,6 +114,14 @@ describe('AdminClientsPage', () => {
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({ include_inactive: true, page: 1, limit: 20 }),
     )
+    fireEvent.click(screen.getByText('Только группы'))
+    await waitFor(() => {
+      expect(list).toHaveBeenCalledWith(expect.objectContaining({ is_group: true, page: 1 }))
+    })
+    fireEvent.click(screen.getByText('Только клиенты'))
+    await waitFor(() => {
+      expect(list).toHaveBeenCalledWith(expect.objectContaining({ is_group: false, page: 1 }))
+    })
     expect(getDepartments).toHaveBeenCalledWith({ is_active: true })
   })
 
@@ -151,6 +161,19 @@ describe('AdminClientsPage', () => {
     fireEvent.keyDown(search, { key: 'Enter', code: 'Enter' })
     await waitFor(() => {
       expect(list).toHaveBeenCalledWith(expect.objectContaining({ q: 'ромаш', page: 1 }))
+    })
+  })
+
+  it('offers a group field when editing a client', async () => {
+    renderPage()
+    await screen.findByText('ООО Ромашка')
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить ООО Ромашка' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('Группа')).toBeTruthy()
+    await waitFor(() => {
+      expect(list).toHaveBeenCalledWith(
+        expect.objectContaining({ is_group: true, include_inactive: true }),
+      )
     })
   })
 

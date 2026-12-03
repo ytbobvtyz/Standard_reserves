@@ -1,5 +1,5 @@
 import { Form, Input, Modal, Select, Switch, Typography } from 'antd'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { clientsApi } from '../../api/clients'
 import { getApiErrorMessage } from '../../api/client'
 import type { ClientListItem, DepartmentListItem } from '../../api/types'
@@ -14,6 +14,7 @@ export interface ClientFormValues {
   kpp?: string
   department_id?: string
   is_active?: boolean
+  group_id?: string
 }
 
 interface ClientFormModalProps {
@@ -54,7 +55,31 @@ export function ClientFormModal({
   onSubmit,
 }: ClientFormModalProps) {
   const [form] = Form.useForm<ClientFormValues>()
+  const [groups, setGroups] = useState<ClientListItem[]>([])
   const editing = mode === 'edit'
+  const canJoinGroup = editing && Boolean(client) && !client?.is_group
+
+  useEffect(() => {
+    if (!open || !canJoinGroup) {
+      return
+    }
+    let cancelled = false
+    void clientsApi
+      .list({ is_group: true, include_inactive: true, limit: 200 })
+      .then(({ data }) => {
+        if (!cancelled) {
+          setGroups(data.data)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGroups([])
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, canJoinGroup])
 
   useEffect(() => {
     if (!open) {
@@ -68,6 +93,7 @@ export function ClientFormModal({
         kpp: client.kpp ?? '',
         department_id: client.department_id ?? NO_DEPARTMENT,
         is_active: client.is_active,
+        group_id: client.group_id ?? undefined,
       })
       return
     }
@@ -174,6 +200,17 @@ export function ClientFormModal({
             />
           </Form.Item>
         ) : null}
+        {canJoinGroup ? (
+          <Form.Item name="group_id" label="Группа">
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder="Без группы"
+              options={groupOptions(groups, client)}
+            />
+          </Form.Item>
+        ) : null}
         {editing ? (
           <Form.Item name="is_active" label="Активен" valuePropName="checked">
             <Switch />
@@ -182,6 +219,14 @@ export function ClientFormModal({
       </Form>
     </Modal>
   )
+}
+
+function groupOptions(groups: ClientListItem[], client?: ClientListItem | null) {
+  const options = groups.map((group) => ({ value: group.id, label: group.name }))
+  if (client?.group_id && !options.some((option) => option.value === client.group_id)) {
+    options.unshift({ value: client.group_id, label: client.group_name || client.group_id })
+  }
+  return options
 }
 
 export function departmentIdFromForm(value?: string): string | null {

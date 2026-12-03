@@ -20,6 +20,7 @@ from app.schemas.optimal import (
     OptimalExistingNormative,
     OptimalSkippedItem,
 )
+from app.services.client_groups import normative_subject, sales_client_ids
 from app.services.clients import require_client
 from app.services.normative_dates import commercial_active_on
 from app.services.requests import can_create_request
@@ -125,7 +126,9 @@ async def calculate_optimal(
     if not can_create_request(user, "normative"):
         raise APIError(403, "FORBIDDEN", "Недостаточно прав")
 
-    client = await require_client(db, body.client_id)
+    selected = await require_client(db, body.client_id)
+    client = await normative_subject(db, selected)
+    basket = await sales_client_ids(db, client)
     reference = today or date.today()
     starts = previous_month_starts(reference)
     window_start = starts[0]
@@ -134,7 +137,7 @@ async def calculate_optimal(
     shipments = (
         await db.scalars(
             select(ActualShipment).where(
-                ActualShipment.client_id == client.id,
+                ActualShipment.client_id.in_(basket),
                 ActualShipment.deleted_at.is_(None),
                 ActualShipment.shipment_date >= window_start,
                 ActualShipment.shipment_date < current_month_start,

@@ -10,6 +10,7 @@ import {
   Button,
   Input,
   Popconfirm,
+  Segmented,
   Space,
   Table,
   Tag,
@@ -17,7 +18,7 @@ import {
   Upload,
   message,
 } from 'antd'
-import type { ColumnsType } from 'antd/es/table'
+import type { ColumnsType, TableProps } from 'antd/es/table'
 import type { UploadFile } from 'antd/es/upload/interface'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -36,6 +37,7 @@ import {
   departmentIdFromForm,
   type ClientFormValues,
 } from '../components/clients/ClientFormModal'
+import { ClientMembersModal } from '../components/clients/ClientMembersModal'
 import { ClientUploadPreviewModal } from '../components/clients/ClientUploadPreviewModal'
 import { downloadBlob } from '../utils/download'
 import { useAuthStore } from '../stores/auth'
@@ -44,6 +46,40 @@ import {
   canUploadClientsExcel,
   hasLogisticsAccess,
 } from '../utils/roles'
+
+type ClientListKind = 'all' | 'groups' | 'clients'
+
+const NO_DEPARTMENT = '__none__'
+
+function departmentFilterIds(selected: string[]): string[] | undefined {
+  const ids = selected.filter((id) => id !== NO_DEPARTMENT)
+  return ids.length > 0 ? ids : undefined
+}
+
+function clientSortParam(
+  groupSort: 'ascend' | 'descend' | null,
+  departmentSort: 'ascend' | 'descend' | null,
+) {
+  if (groupSort === 'ascend') {
+    return 'group' as const
+  }
+  if (groupSort === 'descend') {
+    return '-group' as const
+  }
+  if (departmentSort === 'ascend') {
+    return 'department' as const
+  }
+  if (departmentSort === 'descend') {
+    return '-department' as const
+  }
+  return undefined
+}
+
+const CLIENT_KIND_OPTIONS = [
+  { label: 'Все', value: 'all' },
+  { label: 'Только группы', value: 'groups' },
+  { label: 'Только клиенты', value: 'clients' },
+]
 
 export function AdminClientsPage() {
   const user = useAuthStore((state) => state.user)
@@ -56,10 +92,17 @@ export function AdminClientsPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
+  const [kind, setKind] = useState<ClientListKind>('all')
+  const [groupIds, setGroupIds] = useState<string[]>([])
+  const [groupSort, setGroupSort] = useState<'ascend' | 'descend' | null>(null)
+  const [departmentIds, setDepartmentIds] = useState<string[]>([])
+  const [departmentSort, setDepartmentSort] = useState<'ascend' | 'descend' | null>(null)
+  const [groupOptions, setGroupOptions] = useState<ClientListItem[]>([])
   const [loading, setLoading] = useState(false)
   const [departments, setDepartments] = useState<DepartmentListItem[]>([])
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<ClientListItem | null>(null)
+  const [membersOf, setMembersOf] = useState<ClientListItem | null>(null)
   const [saving, setSaving] = useState(false)
   const [uploadResult, setUploadResult] = useState<ClientUploadResult | null>(null)
   const [preview, setPreview] = useState<ClientUploadPreview | null>(null)
@@ -74,6 +117,11 @@ export function AdminClientsPage() {
       const { data } = await clientsApi.list({
         q: query || undefined,
         include_inactive: true,
+        is_group: kind === 'all' ? undefined : kind === 'groups',
+        group_id: groupIds.length > 0 ? groupIds : undefined,
+        department_id: departmentFilterIds(departmentIds),
+        no_department: departmentIds.includes(NO_DEPARTMENT) || undefined,
+        sort: clientSortParam(groupSort, departmentSort),
         page,
         limit: 20,
       })
@@ -84,11 +132,18 @@ export function AdminClientsPage() {
     } finally {
       setLoading(false)
     }
-  }, [query, page])
+  }, [query, page, kind, groupIds, groupSort, departmentIds, departmentSort])
 
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    void clientsApi
+      .list({ is_group: true, include_inactive: true, limit: 200 })
+      .then(({ data }) => setGroupOptions(data.data))
+      .catch(() => setGroupOptions([]))
+  }, [])
 
   useEffect(() => {
     void referencesApi
@@ -122,6 +177,7 @@ export function AdminClientsPage() {
         kpp: values.kpp?.trim() || null,
         is_active: Boolean(values.is_active),
         department_id: departmentIdFromForm(values.department_id),
+        ...(editing.is_group ? {} : { group_id: values.group_id ?? null }),
       })
       message.success('Клиент обновлён')
       setEditing(null)
@@ -199,14 +255,54 @@ export function AdminClientsPage() {
   }
 
   const columns: ColumnsType<ClientListItem> = [
-    { title: 'КССС', dataIndex: 'client_code', width: 140 },
-    { title: 'ИНН', dataIndex: 'inn', width: 140 },
-    { title: 'Наименование', dataIndex: 'name' },
+    {
+      title: 'КССС',
+      dataIndex: 'client_code',
+      width: 140,
+      render: (value: number, record) => (record.is_group ? '—' : value),
+    },
+    {
+      title: 'ИНН',
+      dataIndex: 'inn',
+      width: 140,
+      render: (value: string, record) => (record.is_group ? '—' : value),
+    },
+    {
+      title: 'Наименование',
+      dataIndex: 'name',
+      render: (value: string, record) => (
+        <Space size={4} wrap>
+          <span>{value}</span>
+          {record.is_group ? <Tag>Группа</Tag> : null}
+        </Space>
+      ),
+    },
+    {
+      title: 'Группа',
+      dataIndex: 'group_name',
+      key: 'group_name',
+      width: 220,
+      render: (value?: string | null) => value || '—',
+      filters: groupOptions.map((group) => ({ text: group.name, value: group.id })),
+      filterSearch: true,
+      filteredValue: groupIds,
+      sorter: true,
+      sortOrder: groupSort,
+    },
     { title: 'КПП', dataIndex: 'kpp', width: 120, render: (value?: string | null) => value || '—' },
     {
       title: 'Управление продаж',
       dataIndex: 'department_name',
+      key: 'department_name',
       render: (value?: string | null) => value || 'Без управления',
+      filters: [
+        { text: 'Без управления', value: NO_DEPARTMENT },
+        ...departments.map((item) => ({ text: item.name, value: item.id })),
+      ],
+      filterSearch: true,
+      filteredValue: departmentIds,
+      sorter: true,
+      sortOrder: departmentSort,
     },
     {
       title: 'Статус',
@@ -226,6 +322,11 @@ export function AdminClientsPage() {
             <Link to={`/analytics/client/${record.id}`} aria-label={`Аналитика ${record.name}`}>
               Аналитика
             </Link>
+            {record.is_group && canEdit ? (
+              <Button type="link" onClick={() => setMembersOf(record)}>
+                Участники
+              </Button>
+            ) : null}
             {record.is_system || !canEdit ? null : (
             <Button
               type="text"
@@ -256,10 +357,47 @@ export function AdminClientsPage() {
     },
   ]
 
+  const onTableChange: TableProps<ClientListItem>['onChange'] = (
+    pagination,
+    filters,
+    sorter,
+  ) => {
+    const nextIds = (filters.group_name ?? []).map(String)
+    const nextDepartments = (filters.department_name ?? []).map(String)
+    const currentSorter = Array.isArray(sorter) ? sorter[0] : sorter
+    const columnKey = String(currentSorter?.columnKey ?? currentSorter?.field ?? '')
+    const order = currentSorter?.order ?? null
+    const nextGroupSort = columnKey === 'group_name' ? order : null
+    const nextDepartmentSort = columnKey === 'department_name' ? order : null
+    const sameIds = nextIds.join() === groupIds.join()
+    const sameDepartments = nextDepartments.join() === departmentIds.join()
+    const sameSort = nextGroupSort === groupSort && nextDepartmentSort === departmentSort
+    setGroupIds(nextIds)
+    setDepartmentIds(nextDepartments)
+    setGroupSort(nextGroupSort)
+    setDepartmentSort(nextDepartmentSort)
+    if (!sameIds || !sameDepartments || !sameSort) {
+      setPage(1)
+      return
+    }
+    if (pagination.current && pagination.current !== page) {
+      setPage(pagination.current)
+    }
+  }
+
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Typography.Title level={3}>Клиенты</Typography.Title>
       <Space wrap>
+        <Segmented
+          aria-label="Какие клиенты показать"
+          value={kind}
+          options={CLIENT_KIND_OPTIONS}
+          onChange={(value) => {
+            setKind(value as ClientListKind)
+            setPage(1)
+          }}
+        />
         <Input.Search
           allowClear
           placeholder="КССС, ИНН или название"
@@ -336,12 +474,12 @@ export function AdminClientsPage() {
         loading={loading}
         dataSource={items}
         columns={columns}
+        onChange={onTableChange}
         pagination={{
           current: page,
           pageSize: 20,
           total,
           showSizeChanger: false,
-          onChange: (next) => setPage(next),
         }}
       />
       <ClientUploadPreviewModal
@@ -369,6 +507,11 @@ export function AdminClientsPage() {
         confirmLoading={saving}
         onCancel={() => setEditing(null)}
         onSubmit={saveClient}
+      />
+      <ClientMembersModal
+        group={membersOf}
+        onClose={() => setMembersOf(null)}
+        onSaved={() => void load()}
       />
     </Space>
   )

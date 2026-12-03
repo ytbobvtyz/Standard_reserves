@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
@@ -10,6 +11,7 @@ from app.models.user import User
 from app.schemas.client import (
     ClientCreate,
     ClientListItem,
+    ClientMembersUpdate,
     ClientUpdate,
     ClientUploadPreview,
     ClientUploadResult,
@@ -29,10 +31,16 @@ MAX_UPLOAD_SIZE = 10 * 1024 * 1024
 @router.get("", response_model=PaginatedResponse[list[ClientListItem]])
 async def list_clients(
     q: str | None = Query(default=None),
-    department_id: UUID | None = Query(default=None),
+    department_id: list[UUID] | None = Query(default=None),
+    no_department: bool = Query(default=False),
     is_active: bool | None = Query(default=True),
     include_inactive: bool = Query(default=False),
     include_deleted: bool = Query(default=False),
+    is_group: bool | None = Query(default=None),
+    group_id: list[UUID] | None = Query(default=None),
+    sort: Literal["group", "-group", "department", "-department"] | None = Query(
+        default=None
+    ),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=50, ge=1, le=200),
     _user: User = Depends(get_current_user),
@@ -41,10 +49,14 @@ async def list_clients(
     items, meta = await service.list_clients(
         db,
         q=q,
-        department_id=department_id,
+        department_ids=department_id,
+        no_department=no_department,
         is_active=is_active,
         include_inactive=include_inactive,
         include_deleted=include_deleted,
+        is_group=is_group,
+        group_ids=group_id,
+        sort=sort,
         page=page,
         limit=limit,
     )
@@ -127,7 +139,7 @@ async def get_client(
     db: AsyncSession = Depends(get_db),
 ) -> SuccessResponse[ClientListItem]:
     client = await service.get_client(db, client_id)
-    return SuccessResponse(data=service.to_list_item(client))
+    return SuccessResponse(data=service.to_list_item(client, with_members=True))
 
 
 @router.post(
@@ -141,6 +153,19 @@ async def create_client(
     db: AsyncSession = Depends(get_db),
 ) -> SuccessResponse[ClientListItem]:
     return SuccessResponse(data=await service.create_client(db, user, body))
+
+
+@router.put(
+    "/{client_id}/members",
+    response_model=SuccessResponse[ClientListItem],
+)
+async def set_client_members(
+    client_id: UUID,
+    body: ClientMembersUpdate,
+    user: User = Depends(CLIENT_EDITORS),
+    db: AsyncSession = Depends(get_db),
+) -> SuccessResponse[ClientListItem]:
+    return SuccessResponse(data=await service.set_members(db, client_id, body, user))
 
 
 @router.put("/{client_id}", response_model=SuccessResponse[ClientListItem])

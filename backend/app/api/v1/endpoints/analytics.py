@@ -22,7 +22,11 @@ from app.services import client_analytics as client_service
 router = APIRouter(prefix="/analytics", tags=["Аналитика"])
 
 
-def _optional_uuid_list(values: list[str] | None) -> list[UUID] | None:
+def _optional_uuid_list(
+    values: list[str] | None,
+    *,
+    error: str = "Некорректный client_ids",
+) -> list[UUID] | None:
     """Нет параметра — None (все). Пустое значение — пустой список (никого)."""
     if values is None:
         return None
@@ -34,7 +38,7 @@ def _optional_uuid_list(values: list[str] | None) -> list[UUID] | None:
         try:
             parsed.append(UUID(text))
         except ValueError as exc:
-            raise APIError(400, "VALIDATION_ERROR", "Некорректный client_ids") from exc
+            raise APIError(400, "VALIDATION_ERROR", error) from exc
     return parsed
 
 
@@ -181,6 +185,7 @@ async def get_client_analytics(
     warehouse_codes: list[str] | None = Query(default=None),
     product_codes: list[str] | None = Query(default=None),
     include_related: bool = Query(default=True),
+    member_ids: list[str] | None = Query(default=None),
     granularity: Granularity = Query(default="month"),
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -196,6 +201,10 @@ async def get_client_analytics(
             error="Некорректный product_codes",
         ),
         include_related=include_related,
+        member_ids=_optional_uuid_list(
+            member_ids,
+            error="Некорректный member_ids",
+        ),
         granularity=granularity,
         today=datetime.now(UTC).date(),
     )

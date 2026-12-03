@@ -23,6 +23,7 @@ from app.models.normative import Normative
 from app.models.object import Object
 from app.models.product import Product
 from app.schemas.approval import ApprovalItemCoverage, ApprovalRelatedProduct
+from app.services.client_groups import baskets_for
 from app.services.normatives import normative_active_on
 from app.services.optimal_stock import (
     KG_IN_TON,
@@ -57,6 +58,7 @@ class ItemReference:
     avg_sales_product_all_warehouses_total: Decimal
     avg_sales_product_all_warehouses_related: Decimal
     related_products: list[ApprovalRelatedProduct]
+    sibling_nz: Decimal | None = None
 
 
 @dataclass
@@ -196,6 +198,7 @@ async def load_item_references(
         return {}
 
     reference_day = today or date.today()
+    baskets = await baskets_for(db, [key.client_id for key in unique])
     product_codes = list({key.product_code for key in unique})
     weights = {key.product_code: key.weight_kg for key in unique}
     related_map = await load_related_by_codes(db, product_codes)
@@ -236,21 +239,45 @@ async def load_item_references(
     for key in unique:
         position = (key.client_id, key.product_code, key.warehouse_code)
         warehouse_key = (key.product_code, key.warehouse_code)
+        basket = baskets.get(key.client_id, [key.client_id])
         related = related_map.get(key.product_code, [])
         related_codes = [code for code, _name in related]
         group_codes = [key.product_code, *related_codes]
         client_group = _sum_series(
             [
-                client_sales.get((key.client_id, code, key.warehouse_code))
+                client_sales.get((member_id, code, key.warehouse_code))
+                for member_id in basket
                 for code in group_codes
             ]
         )
         client_related = _sum_series(
             [
-                client_sales.get((key.client_id, code, key.warehouse_code))
+                client_sales.get((member_id, code, key.warehouse_code))
+                for member_id in basket
                 for code in related_codes
             ]
         )
+        client_article = _sum_series(
+            [
+                client_sales.get((member_id, key.product_code, key.warehouse_code))
+                for member_id in basket
+            ]
+        )
+        sibling_mass: _Mass | None = None
+        for member_id in basket:
+            if member_id == key.client_id:
+                continue
+            other = client_nz.get((member_id, key.product_code, key.warehouse_code))
+            if other is None:
+                continue
+            if sibling_mass is None:
+                sibling_mass = _Mass()
+            sibling_mass.kg += other.kg
+            sibling_mass.pieces += other.pieces
+            sibling_mass.has_mass = sibling_mass.has_mass or other.has_mass
+        sibling_nz = _mass_to_unit(sibling_mass, key.unit, key.weight_kg)
+        if sibling_nz is not None and sibling_nz == 0:
+            sibling_nz = None
         warehouse_group = _sum_series(
             [warehouse_sales.get((code, key.warehouse_code)) for code in group_codes]
         )
@@ -270,7 +297,7 @@ async def load_item_references(
                     key.weight_kg,
                 ),
                 monthly_sales=_sales_value(
-                    client_sales.get(position),
+                    client_article,
                     key.unit,
                     key.weight_kg,
                 ),
@@ -308,7 +335,12 @@ async def load_item_references(
                     code=code,
                     name=name,
                     avg_sales=_sales_or_zero(
-                        client_sales.get((key.client_id, code, key.warehouse_code)),
+                        _sum_series(
+                            [
+                                client_sales.get((member_id, code, key.warehouse_code))
+                                for member_id in basket
+                            ]
+                        ),
                         key.unit,
                         key.weight_kg,
                     ),
@@ -325,6 +357,7 @@ async def load_item_references(
                 )
                 for code, name in related
             ],
+            sibling_nz=sibling_nz,
         )
     return loaded
 

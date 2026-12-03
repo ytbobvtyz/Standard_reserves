@@ -342,6 +342,7 @@ export function RequestDetailPage() {
           <Descriptions.Item label="Клиент">
             {isOwner && isDraft && request.client_id ? (
               <ClientAutocomplete
+                selectGroup={request.request_type === 'normative'}
                 value={request.client_id}
                 onChange={(clientId) => {
                   if (!clientId || clientId === request.client_id || !id) {

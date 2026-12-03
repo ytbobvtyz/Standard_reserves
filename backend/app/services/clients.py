@@ -9,7 +9,7 @@ from openpyxl.comments import Comment
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from app.core.exceptions import APIError
 from app.core.pagination import paginate
@@ -24,6 +24,8 @@ from app.models.user import User
 from app.schemas.client import (
     ClientCreate,
     ClientListItem,
+    ClientMember,
+    ClientMembersUpdate,
     ClientUpdate,
     ClientUploadDepartmentPlan,
     ClientUploadError,
@@ -32,6 +34,7 @@ from app.schemas.client import (
 )
 from app.schemas.common import PaginationMeta
 from app.services.activity import record_activity
+from app.services.client_groups import is_group_client
 
 INN_RE = re.compile(r"^\d{10}$|^\d{12}$")
 KPP_RE = re.compile(r"^\d{9}$")
@@ -76,8 +79,18 @@ def names_match(left: str | None, right: str | None) -> bool:
     return (left or "").strip().casefold() == (right or "").strip().casefold()
 
 
-def to_list_item(client: Client) -> ClientListItem:
+def to_list_item(client: Client, *, with_members: bool = False) -> ClientListItem:
     department = client.department
+    group = client.__dict__.get("group")
+    members: list[ClientMember] = []
+    if with_members and client.is_group:
+        loaded = client.__dict__.get("members") or []
+        members = [
+            ClientMember(id=member.id, client_code=member.client_code, name=member.name)
+            for member in loaded
+            if member.deleted_at is None
+        ]
+        members.sort(key=lambda item: (item.name, item.client_code))
     return ClientListItem(
         id=client.id,
         client_code=client.client_code,
@@ -88,6 +101,10 @@ def to_list_item(client: Client) -> ClientListItem:
         department_name=department.name if department is not None else None,
         is_active=client.is_active,
         is_system=client.is_system,
+        is_group=client.is_group,
+        group_id=client.group_id,
+        group_name=group.name if group is not None else None,
+        members=members,
     )
 
 
@@ -111,14 +128,22 @@ async def list_clients(
     db: AsyncSession,
     *,
     q: str | None,
-    department_id: UUID | None,
+    department_ids: list[UUID] | None,
+    no_department: bool,
     is_active: bool | None,
     include_inactive: bool,
     include_deleted: bool,
+    is_group: bool | None,
+    group_ids: list[UUID] | None,
+    sort: str | None,
     page: int,
     limit: int,
 ) -> tuple[list[ClientListItem], PaginationMeta]:
     conditions = []
+    if is_group is not None:
+        conditions.append(Client.is_group.is_(is_group))
+    if group_ids:
+        conditions.append(Client.group_id.in_(group_ids))
     if not include_deleted:
         conditions.append(Client.deleted_at.is_(None))
     if not include_inactive:
@@ -126,20 +151,44 @@ async def list_clients(
         conditions.append(Client.is_active.is_(active))
     elif is_active is not None:
         conditions.append(Client.is_active.is_(is_active))
-    if department_id is not None:
-        conditions.append(Client.department_id == department_id)
+    if department_ids and no_department:
+        conditions.append(
+            or_(
+                Client.department_id.in_(department_ids),
+                Client.department_id.is_(None),
+            )
+        )
+    elif department_ids:
+        conditions.append(Client.department_id.in_(department_ids))
+    elif no_department:
+        conditions.append(Client.department_id.is_(None))
     search = _search_clause(q)
     if search is not None:
         conditions.append(search)
     count_stmt = select(func.count()).select_from(Client)
-    list_stmt = select(Client).options(selectinload(Client.department))
+    list_stmt = select(Client).options(
+        selectinload(Client.department),
+        selectinload(Client.group),
+    )
     if conditions:
         count_stmt = count_stmt.where(*conditions)
         list_stmt = list_stmt.where(*conditions)
     total = await db.scalar(count_stmt)
-    result = await db.execute(
-        paginate(list_stmt.order_by(Client.name, Client.client_code), page, limit)
-    )
+    ordering = [Client.name, Client.client_code]
+    if sort in {"group", "-group"}:
+        group_alias = aliased(Client)
+        list_stmt = list_stmt.outerjoin(group_alias, group_alias.id == Client.group_id)
+        by_name = group_alias.name
+        direction = by_name.asc() if sort == "group" else by_name.desc()
+        ordering = [direction.nulls_last(), *ordering]
+    elif sort in {"department", "-department"}:
+        list_stmt = list_stmt.outerjoin(
+            Department, Department.id == Client.department_id
+        )
+        by_name = Department.name
+        direction = by_name.asc() if sort == "department" else by_name.desc()
+        ordering = [direction.nulls_last(), *ordering]
+    result = await db.execute(paginate(list_stmt.order_by(*ordering), page, limit))
     items = [to_list_item(client) for client in result.scalars().all()]
     return items, PaginationMeta(page=page, limit=limit, total=int(total or 0))
 
@@ -147,7 +196,11 @@ async def list_clients(
 async def get_client(db: AsyncSession, client_id: UUID) -> Client:
     result = await db.execute(
         select(Client)
-        .options(selectinload(Client.department))
+        .options(
+            selectinload(Client.department),
+            selectinload(Client.group),
+            selectinload(Client.members),
+        )
         .where(Client.id == client_id, Client.deleted_at.is_(None))
     )
     client = result.scalar_one_or_none()
@@ -262,6 +315,7 @@ async def create_client(
         department_id=department_id,
         is_active=True,
         is_system=False,
+        is_group=is_group_client(inn, body.client_code),
     )
     db.add(client)
     record_activity(
@@ -282,7 +336,7 @@ async def create_client(
             "CONFLICT",
             f"Клиент с кодом {body.client_code} уже есть",
         ) from exc
-    return to_list_item(await get_client(db, client.id))
+    return to_list_item(await get_client(db, client.id), with_members=True)
 
 
 async def update_client(
@@ -297,7 +351,12 @@ async def update_client(
     client.kpp = _validate_kpp(body.kpp)
     client.is_active = body.is_active
     client.department_id = body.department_id
+    if "group_id" in body.model_fields_set:
+        await _assign_group(db, client, body.group_id)
     client.updated_at = datetime.now(UTC)
+    details = {"client_code": client.client_code, "name": client.name}
+    if "group_id" in body.model_fields_set:
+        details["group_id"] = str(client.group_id) if client.group_id else None
     record_activity(
         db,
         event_type="client_updated",
@@ -305,16 +364,41 @@ async def update_client(
         entity_type="client",
         entity_id=client.id,
         label=f"{client.name} ({client.client_code})",
-        details={"client_code": client.client_code, "name": client.name},
+        details=details,
     )
     await db.commit()
-    return to_list_item(await get_client(db, client.id))
+    return to_list_item(await get_client(db, client.id), with_members=True)
+
+
+async def _assign_group(
+    db: AsyncSession, client: Client, group_id: UUID | None
+) -> None:
+    if group_id is None:
+        client.group_id = None
+        return
+    if client.is_group or group_id == client.id:
+        raise APIError(400, "VALIDATION_ERROR", "Группа не может входить в группу")
+    group = await db.get(Client, group_id)
+    if group is None or group.deleted_at is not None or not group.is_group:
+        raise APIError(400, "VALIDATION_ERROR", "Группа не найдена")
+    client.group_id = group.id
 
 
 async def delete_client(db: AsyncSession, client_id: UUID, user: User) -> None:
     client = await get_client(db, client_id)
     if client.is_system or client.id == SYSTEM_CLIENT_ID:
         raise APIError(400, "VALIDATION_ERROR", "Служебного клиента нельзя удалить")
+    member_count = await db.scalar(
+        select(func.count())
+        .select_from(Client)
+        .where(Client.group_id == client.id, Client.deleted_at.is_(None))
+    )
+    if member_count:
+        raise APIError(
+            409,
+            "CONFLICT",
+            "Сначала уберите участников группы",
+        )
     client.deleted_at = datetime.now(UTC)
     client.is_active = False
     client.updated_at = datetime.now(UTC)
@@ -328,6 +412,84 @@ async def delete_client(db: AsyncSession, client_id: UUID, user: User) -> None:
         details={"client_code": client.client_code, "name": client.name},
     )
     await db.commit()
+
+
+async def set_members(
+    db: AsyncSession,
+    group_id: UUID,
+    body: ClientMembersUpdate,
+    user: User,
+) -> ClientListItem:
+    group = await get_client(db, group_id)
+    if not group.is_group:
+        raise APIError(
+            400,
+            "VALIDATION_ERROR",
+            "Участников можно задать только у группы",
+        )
+    unique = list(dict.fromkeys(body.member_ids))
+    if group.id in unique:
+        raise APIError(400, "VALIDATION_ERROR", "Группа не может входить в саму себя")
+    rows: list[Client] = []
+    if unique:
+        rows = list(
+            await db.scalars(
+                select(Client).where(
+                    Client.id.in_(unique),
+                    Client.deleted_at.is_(None),
+                )
+            )
+        )
+    found = {row.id: row for row in rows}
+    if len(found) != len(unique):
+        raise APIError(400, "VALIDATION_ERROR", "Клиент не найден")
+    for row in rows:
+        if row.is_system or row.id == SYSTEM_CLIENT_ID:
+            raise APIError(
+                400,
+                "VALIDATION_ERROR",
+                "Служебный клиент не входит в группу",
+            )
+        if row.is_group:
+            raise APIError(
+                400,
+                "VALIDATION_ERROR",
+                f"«{row.name}» сам является группой",
+            )
+        if row.group_id is not None and row.group_id != group.id:
+            raise APIError(
+                409,
+                "CONFLICT",
+                f"«{row.name}» уже входит в другую группу",
+            )
+    current = list(
+        await db.scalars(
+            select(Client).where(
+                Client.group_id == group.id,
+                Client.deleted_at.is_(None),
+            )
+        )
+    )
+    keep = set(unique)
+    now = datetime.now(UTC)
+    for row in current:
+        if row.id not in keep:
+            row.group_id = None
+            row.updated_at = now
+    for row in rows:
+        row.group_id = group.id
+        row.updated_at = now
+    record_activity(
+        db,
+        event_type="client_updated",
+        user=user,
+        entity_type="client",
+        entity_id=group.id,
+        label=group.name,
+        details={"members": len(unique)},
+    )
+    await db.commit()
+    return to_list_item(await get_client(db, group.id), with_members=True)
 
 
 async def system_client(db: AsyncSession) -> Client:
@@ -542,6 +704,7 @@ async def _plan_clients_xlsx(
                             department_id=department.id if department else None,
                             is_active=True,
                             is_system=False,
+                            is_group=is_group_client(inn, code),
                         ),
                         department_name=department.name if department else None,
                     )

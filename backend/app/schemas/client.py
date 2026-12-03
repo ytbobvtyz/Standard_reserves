@@ -3,6 +3,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+class ClientMember(BaseModel):
+    id: UUID
+    client_code: int
+    name: str
+
+
 class ClientListItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -15,6 +21,14 @@ class ClientListItem(BaseModel):
     department_name: str | None = None
     is_active: bool
     is_system: bool
+    is_group: bool = False
+    group_id: UUID | None = None
+    group_name: str | None = None
+    members: list[ClientMember] = Field(default_factory=list)
+
+
+class ClientMembersUpdate(BaseModel):
+    member_ids: list[UUID] = Field(default_factory=list)
 
 
 class ClientCreate(BaseModel):
@@ -38,6 +52,7 @@ class ClientUpdate(BaseModel):
     kpp: str | None = None
     is_active: bool = True
     department_id: UUID | None = None
+    group_id: UUID | None = None
 
 
 class ClientUploadError(BaseModel):

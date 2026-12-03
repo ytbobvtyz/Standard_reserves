@@ -306,6 +306,7 @@ export interface ApprovalPendingItem {
   avg_sales_product_all_warehouses_total?: number | null
   avg_sales_product_all_warehouses_related?: number | null
   related_products?: ApprovalRelatedProduct[]
+  sibling_nz?: number | null
 }
 
 export interface OverlappingRequestRef {
@@ -373,6 +374,12 @@ export interface DepartmentListItem {
   users_count?: number
 }
 
+export interface ClientMember {
+  id: string
+  client_code: number
+  name: string
+}
+
 export interface ClientListItem {
   id: string
   client_code: number
@@ -383,6 +390,10 @@ export interface ClientListItem {
   department_name?: string | null
   is_active: boolean
   is_system: boolean
+  is_group?: boolean
+  group_id?: string | null
+  group_name?: string | null
+  members?: ClientMember[]
 }
 
 export interface ClientCreatePayload {
@@ -398,14 +409,19 @@ export interface ClientUpdatePayload {
   kpp?: string | null
   is_active: boolean
   department_id?: string | null
+  group_id?: string | null
 }
 
 export interface ClientListParams {
   q?: string
-  department_id?: string
+  department_id?: string | string[]
+  no_department?: boolean
   is_active?: boolean
   include_inactive?: boolean
   include_deleted?: boolean
+  is_group?: boolean
+  group_id?: string[]
+  sort?: 'group' | '-group' | 'department' | '-department'
   page?: number
   limit?: number
 }
@@ -828,6 +844,7 @@ export interface ProductionRequestListItem {
   uploaded_by: User
   client_id?: string
   client_code?: number | null
+  client_is_group?: boolean
   client_name?: string | null
   client_directory_name?: string | null
   valid_from: string
@@ -1123,11 +1140,21 @@ export interface ClientUnmatchedPoint {
   outside_normative: boolean
 }
 
+export interface ClientAnalyticsMember {
+  id: string
+  client_code: number
+  name: string
+}
+
 export interface ClientAnalyticsData {
   client_id: string
   client_name: string
   department_name: string | null
   is_system: boolean
+  group_id?: string | null
+  group_name?: string | null
+  member_names?: string[]
+  members?: ClientAnalyticsMember[]
   chart: ClientAnalyticsChart
   slice: ClientAnalyticsSlice
   warehouses: ClientWarehouseRow[]
@@ -1140,6 +1167,7 @@ export interface ClientAnalyticsParams {
   date_to: string
   granularity?: StockGranularity
   include_related?: boolean
+  member_ids?: string[]
   warehouse_codes?: number[]
   product_codes?: number[]
 }
@@ -1148,6 +1176,8 @@ export interface AnalyticsFilterClient {
   id: string
   name: string
   shipment_kg: number
+  is_group?: boolean
+  group_name?: string | null
 }
 
 export interface AnalyticsFilterWarehouse {
@@ -1200,6 +1230,7 @@ export interface TopClientItem {
   department_name?: string | null
   nz_quantity: number
   is_other?: boolean
+  is_group?: boolean
 }
 
 export interface TopClientsData {

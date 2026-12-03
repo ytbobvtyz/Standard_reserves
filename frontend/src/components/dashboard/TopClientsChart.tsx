@@ -28,7 +28,10 @@ export function chartRowsForTopClients(items: TopClientItem[]) {
     ordered.unshift(others)
   }
   return ordered.map((item) => ({
-    client: item.is_other ? item.client_name : `${item.client_code} · ${item.client_name}`,
+    client:
+      item.is_other || item.is_group
+        ? item.client_name
+        : `${item.client_code} · ${item.client_name}`,
     nz: Number(item.nz_quantity),
     isOther: Boolean(item.is_other),
   }))

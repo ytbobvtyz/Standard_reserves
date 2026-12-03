@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.actual_shipment import ActualShipment
+from app.models.client import Client
 from app.models.normative import Normative
 from app.models.object import Object
 from app.models.product import Product
@@ -32,6 +33,7 @@ from app.models.production_request import ProductionRequest, ProductionRequestIt
 from app.schemas.analytics import (
     ClientAnalyticsChart,
     ClientAnalyticsData,
+    ClientAnalyticsMember,
     ClientAnalyticsSlice,
     ClientProductRow,
     ClientRelatedSales,
@@ -49,6 +51,7 @@ from app.services.analytics import (
     _round_tons,
     _tons,
 )
+from app.services.client_groups import sales_client_ids
 from app.services.clients import get_client
 from app.services.optimal_stock import (
     MONTHS_IN_WINDOW,
@@ -169,6 +172,28 @@ def _codes(values: list[int] | None) -> set[int] | None:
     return set(values)
 
 
+async def _group_members(db: AsyncSession, group_id: UUID | None):
+    if group_id is None:
+        return []
+    result = await db.execute(
+        select(Client.id, Client.client_code, Client.name)
+        .where(Client.group_id == group_id, Client.deleted_at.is_(None))
+        .order_by(Client.name, Client.client_code)
+    )
+    return list(result.all())
+
+
+def _chosen_clients(
+    basket: list[UUID],
+    group_id: UUID | None,
+    member_ids: list[UUID] | None,
+) -> list[UUID]:
+    if member_ids is None or group_id is None:
+        return basket
+    picked = set(member_ids)
+    return [item for item in basket if item == group_id or item in picked]
+
+
 def _selected(code: int, chosen: set[int] | None) -> bool:
     return chosen is None or code in chosen
 
@@ -188,10 +213,24 @@ async def get_client_analytics(
     product_codes: list[int] | None,
     include_related: bool,
     granularity: Granularity,
+    member_ids: list[UUID] | None = None,
     today: date | None = None,
 ) -> ClientAnalyticsData:
     _check_period(date_from, date_to)
     client = await get_client(db, client_id)
+    basket = await sales_client_ids(db, client)
+    if client.is_group:
+        opened_group_id = client.id
+        opened_group_name = client.name
+    elif client.group_id is not None and client.group is not None:
+        opened_group_id = client.group.id
+        opened_group_name = client.group.name
+    else:
+        opened_group_id = None
+        opened_group_name = None
+    member_rows = await _group_members(db, opened_group_id)
+    names_in_group = [row.name for row in member_rows]
+    basket = _chosen_clients(basket, opened_group_id, member_ids)
     current = today or datetime.now(UTC).date()
     month_starts = previous_month_starts(current)
     products = _codes(product_codes)
@@ -202,14 +241,14 @@ async def get_client_analytics(
 
     norms, names = await _load_normatives(
         db,
-        client_id=client_id,
+        client_ids=basket,
         date_from=date_from,
         date_to=date_to,
         today=current,
     )
     ships = await _load_shipments(
         db,
-        client_id=client_id,
+        client_ids=basket,
         date_from=min(month_starts[0], date_from),
         date_to=_window_end(current, date_to),
         names=names,
@@ -300,6 +339,17 @@ async def get_client_analytics(
         client_name=client.name,
         department_name=department,
         is_system=client.is_system,
+        group_id=opened_group_id,
+        group_name=opened_group_name,
+        member_names=names_in_group,
+        members=[
+            ClientAnalyticsMember(
+                id=row.id,
+                client_code=row.client_code,
+                name=row.name,
+            )
+            for row in member_rows
+        ],
         chart=chart,
         slice=slice_data,
         warehouses=warehouse_rows,
@@ -311,7 +361,7 @@ async def get_client_analytics(
 async def _load_normatives(
     db: AsyncSession,
     *,
-    client_id: UUID,
+    client_ids: list[UUID],
     date_from: date,
     date_to: date,
     today: date,
@@ -343,7 +393,7 @@ async def _load_normatives(
                 ProductionRequest.id == ProductionRequestItem.production_request_id,
             )
             .where(
-                Normative.client_id == client_id,
+                Normative.client_id.in_(client_ids),
                 Normative.deleted_at.is_(None),
             )
         )
@@ -381,7 +431,7 @@ async def _load_normatives(
 async def _load_shipments(
     db: AsyncSession,
     *,
-    client_id: UUID,
+    client_ids: list[UUID],
     date_from: date,
     date_to: date,
     names: dict[int, str],
@@ -399,7 +449,7 @@ async def _load_shipments(
             )
             .join(Product, Product.code == ActualShipment.product_code)
             .where(
-                ActualShipment.client_id == client_id,
+                ActualShipment.client_id.in_(client_ids),
                 ActualShipment.deleted_at.is_(None),
                 ActualShipment.shipment_date >= date_from,
                 ActualShipment.shipment_date <= date_to,

@@ -2021,12 +2021,15 @@ date_from	date	да	Начало периода графика, включите
 date_to	date	да	Конец периода графика, включительно
 granularity	string	нет	`month` (по умолчанию), `week` или `day`. Те же бакеты, что у 6.11.1
 include_related	boolean	нет	По умолчанию `true`. Родственники входят в среднемесячную артикула и среза
+member_ids	uuid[]	нет	Участники группы, чьи норматив и отгрузки входят в расчёт. Нет параметра — все. Пустое значение — ни одного участника. Карточка самой группы входит всегда. Чужой id игнорируется
 warehouse_codes	integer[]	нет	Склады графика и среза. Нет параметра — все, включая пункты без склада. Пустое значение — ни одного
 product_codes	integer[]	нет	Артикулы графика и среза. Нет параметра — все. Пустое значение — ни одного
 
 Списки передаются повторением параметра. Пустой выбор — параметр без значения (`product_codes=`).
 
-Ответ не зависит от галочек в таблицах: `warehouses`, `products` и `unmatched` всегда полные. `warehouse_codes` и `product_codes` режут только `chart` и `slice`. Пустой список обнуляет график и срез (`normative` и `actual` — `null`, у среза норматив `0`, среднемесячная и период `null`, `outside_normative` = false), таблицы остаются.
+Ответ не зависит от галочек в таблицах: `warehouses`, `products` и `unmatched` всегда полные для выбранных карточек. `warehouse_codes` и `product_codes` режут только `chart` и `slice`. Пустой список обнуляет график и срез (`normative` и `actual` — `null`, у среза норматив `0`, среднемесячная и период `null`, `outside_normative` = false), таблицы остаются.
+
+Для группы и участника `members` — все неудалённые участники (`id`, `client_code`, `name`), независимо от `member_ids`. `member_names` — те же имена. `member_ids` сужает корзину: в норматив, отгрузки, график, срез и таблицы входят карточка группы и отмеченные участники.
 
 Норматив — тонны, три знака. Коммерческая строка действует с `normatives.valid_from` по `expiry_date`. Строка Excel — с `production_requests.valid_from` по `expiry_date`, только `status = active` и партия не удалена. Удалённые строки не входят. «Норматив сейчас» — сумма строк, у которых начало ≤ сегодня ≤ `expiry_date`. На графике строка входит в бакет, если пересекает хотя бы один его день. Месяц отдаёт этот уровень. Неделя делит его на 4, день — на 28. Бакет без строки — `null`.
 
@@ -2305,6 +2308,7 @@ json
 | GET | `/references/clients/{id}` | Карточка | любой авторизованный |
 | POST | `/references/clients` | Создать | все, кроме `guest` (`commercial`, `pp`, `economist`, `logistics`, `admin`) |
 | PUT | `/references/clients/{id}` | Обновить | все, кроме `guest` |
+| PUT | `/references/clients/{id}/members` | Состав группы. Тело: `member_ids` | все, кроме `guest` |
 | DELETE | `/references/clients/{id}` | Soft delete | `logistics`, `admin` |
 | GET | `/references/clients/template` | Шаблон Excel | `logistics`, `economist` |
 | POST | `/references/clients/preview` | Предпросмотр Excel | `logistics`, `economist` |

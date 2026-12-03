@@ -119,6 +119,7 @@ def to_pending(
                     reference.avg_sales_product_all_warehouses_related
                 ),
                 related_products=reference.related_products,
+                sibling_nz=reference.sibling_nz,
             )
         )
     return ApprovalPendingRequest(
