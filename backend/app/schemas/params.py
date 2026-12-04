@@ -17,6 +17,9 @@ DEFAULT_COVERAGE_LOW_MONTHS = Decimal("4.0")
 DEFAULT_PRODUCTION_DAYS_A = 10
 DEFAULT_PRODUCTION_DAYS_B = 20
 DEFAULT_PRODUCTION_DAYS_C = 60
+DEFAULT_SHIPMENT_IDEAL_DAYS = 3
+DEFAULT_SHIPMENT_NORMAL_DAYS = 7
+DEFAULT_SHIPMENT_BREACH_DAYS = 14
 PRODUCTION_DAYS_MIN = 1
 PRODUCTION_DAYS_MAX = 365
 
@@ -60,6 +63,9 @@ class ParamsResponse(BaseModel):
     production_days_a: int
     production_days_b: int
     production_days_c: int
+    shipment_ideal_days: int
+    shipment_normal_days: int
+    shipment_breach_days: int
     last_modified_by: ParamsLastModifiedBy | None = None
     last_modified_at: datetime | None = None
 
@@ -75,6 +81,15 @@ class ParamsUpdate(BaseModel):
     production_days_a: int = Field(..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX)
     production_days_b: int = Field(..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX)
     production_days_c: int = Field(..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX)
+    shipment_ideal_days: int = Field(
+        ..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX
+    )
+    shipment_normal_days: int = Field(
+        ..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX
+    )
+    shipment_breach_days: int = Field(
+        ..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX
+    )
 
     @field_validator("category_a", "category_b", "category_c", "remote_warehouse")
     @classmethod
@@ -93,10 +108,30 @@ class ParamsUpdate(BaseModel):
             raise ValueError("Срок производства — целое число дней от 1 до 365")
         return value
 
+    @field_validator(
+        "shipment_ideal_days",
+        "shipment_normal_days",
+        "shipment_breach_days",
+    )
+    @classmethod
+    def check_shipment_days(cls, value: int) -> int:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("Срок отгрузки — целое число дней от 1 до 365")
+        return value
+
     @model_validator(mode="after")
     def coverage_bounds(self) -> "ParamsUpdate":
         if self.coverage_high_months >= self.coverage_low_months:
             raise ValueError(
                 "Граница высокой оборачиваемости должна быть меньше границы разбора"
+            )
+        if not (
+            self.shipment_ideal_days
+            < self.shipment_normal_days
+            < self.shipment_breach_days
+        ):
+            raise ValueError(
+                "Сроки отгрузки должны расти: идеально, затем нормально, "
+                "затем некритичное нарушение"
             )
         return self

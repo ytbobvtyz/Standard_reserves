@@ -517,6 +517,7 @@ export interface DeficitItem {
 export interface MovementHint {
   stage: 'no_ready' | 'ready' | 'collected'
   trade_document?: string | null
+  outbound_delivery?: string | null
   line_no?: string | null
   loading_point?: string | null
   required_date?: string | null
@@ -524,6 +525,7 @@ export interface MovementHint {
   age_days?: number | null
   target_days?: number | null
   level?: 'ok' | 'warning' | 'overdue' | 'unknown' | null
+  shipment_band?: 'ideal' | 'normal' | 'minor' | 'critical' | null
 }
 
 export interface WarehouseDeficit {
@@ -1005,6 +1007,9 @@ export interface SystemParams {
   production_days_a: number
   production_days_b: number
   production_days_c: number
+  shipment_ideal_days: number
+  shipment_normal_days: number
+  shipment_breach_days: number
   last_modified_by?: {
     id: string
     username: string
@@ -1024,6 +1029,9 @@ export interface SystemParamsUpdate {
   production_days_a: number
   production_days_b: number
   production_days_c: number
+  shipment_ideal_days: number
+  shipment_normal_days: number
+  shipment_breach_days: number
 }
 
 export type DashboardGroupBy = 'day' | 'week' | 'month'

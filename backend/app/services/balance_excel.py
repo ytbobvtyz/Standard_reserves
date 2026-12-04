@@ -69,6 +69,8 @@ OPTIONAL_MOVING_COLUMNS = (
     "Поз. разнарядки",
     "Пункт отгрузки",
     "Треб. дата поставки",
+    "Дата создания ИП",
+    "Исх. поставка",
 )
 
 KG_UNITS = {"КГ", "KG"}
@@ -118,9 +120,11 @@ class _MovingRow:
     transport_filled: bool
     warehouse_code: int | None = None
     trade_document: str | None = None
+    outbound_delivery: str | None = None
     line_no: str | None = None
     loading_point: str | None = None
     required_date: date | None = None
+    production_date: date | None = None
 
 
 @dataclass
@@ -129,9 +133,11 @@ class MovementDraft:
     product_code: int
     stage: str
     trade_document: str | None
+    outbound_delivery: str | None
     line_no: str | None
     loading_point: str | None
     required_date: date | None
+    production_date: date | None
     quantity_kg: Decimal
 
 
@@ -432,6 +438,12 @@ def _parse_moving(
                     _value(row, headers, "Треб. дата поставки"),
                     "Треб. дата поставки",
                 )
+            production_date = None
+            if "Дата создания ИП" in headers:
+                production_date = _optional_date(
+                    _value(row, headers, "Дата создания ИП"),
+                    "Дата создания ИП",
+                )
             parsed.append(
                 _MovingRow(
                     excel_row=excel_row,
@@ -456,9 +468,13 @@ def _parse_moving(
                         _value(row, headers, "Транспортный заказ")
                     ),
                     trade_document=_cell_text(_value(row, headers, "ТоргДокумент")),
+                    outbound_delivery=_cell_text(
+                        _value(row, headers, "Исх. поставка")
+                    ),
                     line_no=_cell_text(_value(row, headers, "Поз. разнарядки")),
                     loading_point=_cell_text(_value(row, headers, "Пункт отгрузки")),
                     required_date=required_date,
+                    production_date=production_date,
                 )
             )
         except ValueError as exc:
@@ -716,9 +732,11 @@ async def _prepare(
                         product_code=row.product_code,
                         stage=stage,
                         trade_document=row.trade_document,
+                        outbound_delivery=row.outbound_delivery,
                         line_no=row.line_no,
                         loading_point=row.loading_point,
                         required_date=row.required_date,
+                        production_date=row.production_date,
                         quantity_kg=_quantize(quantity),
                     )
                 )
@@ -907,9 +925,11 @@ async def upload_balances(
                 product_code=draft.product_code,
                 stage=draft.stage,
                 trade_document=draft.trade_document,
+                outbound_delivery=draft.outbound_delivery,
                 line_no=draft.line_no,
                 loading_point=draft.loading_point,
                 required_date=draft.required_date,
+                production_date=draft.production_date,
                 quantity_kg=draft.quantity_kg,
             )
         )

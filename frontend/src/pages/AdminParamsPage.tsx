@@ -26,6 +26,9 @@ interface ParamsForm {
   production_days_a: number
   production_days_b: number
   production_days_c: number
+  shipment_ideal_days: number
+  shipment_normal_days: number
+  shipment_breach_days: number
 }
 
 const COEFF_CONFIRM =
@@ -63,6 +66,9 @@ export function AdminParamsPage() {
         production_days_a: Number(params.production_days_a),
         production_days_b: Number(params.production_days_b),
         production_days_c: Number(params.production_days_c),
+        shipment_ideal_days: Number(params.shipment_ideal_days),
+        shipment_normal_days: Number(params.shipment_normal_days),
+        shipment_breach_days: Number(params.shipment_breach_days),
       })
     } catch (err) {
       message.error(getApiErrorMessage(err, 'Не удалось загрузить параметры'))
@@ -184,8 +190,8 @@ export function AdminParamsPage() {
           <Typography.Title level={5}>Срок производства</Typography.Title>
           <Typography.Paragraph type="secondary">
             Календарные дни от даты выдачи разнарядки, пока нет даты производства.
-            С 80% срока строка жёлтая, со следующего дня после нормы — красная.
-            Категория берётся с карточки продукта.
+            До 80% срока строка зелёная, с 80% и в день нормы — оранжевая, со
+            следующего дня — красная. Категория берётся с карточки продукта.
           </Typography.Paragraph>
           <Form.Item
             name="production_days_a"
@@ -205,6 +211,55 @@ export function AdminParamsPage() {
             name="production_days_c"
             label="Категория C, дни"
             rules={[{ required: true, message: 'Укажите срок' }]}
+          >
+            <InputNumber min={1} max={365} step={1} precision={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Typography.Title level={5}>Срок отгрузки произведённого</Typography.Title>
+          <Typography.Paragraph type="secondary">
+            Срок считается от даты создания ИП до сегодня, пока разнарядка в графе
+            «произведено». День границы ещё входит в более мягкий цвет. Дольше
+            последней границы — красное критичное нарушение.
+          </Typography.Paragraph>
+          <Form.Item
+            name="shipment_ideal_days"
+            label="Идеально до, дни"
+            rules={[{ required: true, message: 'Укажите идеальный срок' }]}
+          >
+            <InputNumber min={1} max={365} step={1} precision={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="shipment_normal_days"
+            label="Нормально до, дни"
+            dependencies={['shipment_ideal_days']}
+            rules={[
+              { required: true, message: 'Укажите допустимый срок' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (value > getFieldValue('shipment_ideal_days')) {
+                    return Promise.resolve()
+                  }
+                  return Promise.reject(new Error('Должен быть больше идеального срока'))
+                },
+              }),
+            ]}
+          >
+            <InputNumber min={1} max={365} step={1} precision={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="shipment_breach_days"
+            label="Некритичное нарушение до, дни"
+            dependencies={['shipment_normal_days']}
+            rules={[
+              { required: true, message: 'Укажите границу некритичного нарушения' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (value > getFieldValue('shipment_normal_days')) {
+                    return Promise.resolve()
+                  }
+                  return Promise.reject(new Error('Должен быть больше допустимого срока'))
+                },
+              }),
+            ]}
           >
             <InputNumber min={1} max={365} step={1} precision={0} style={{ width: '100%' }} />
           </Form.Item>

@@ -61,9 +61,11 @@ class MovementLine(Base):
     )
     stage: Mapped[str] = mapped_column(String(20), nullable=False)
     trade_document: Mapped[str | None] = mapped_column(String(40))
+    outbound_delivery: Mapped[str | None] = mapped_column(String(40))
     line_no: Mapped[str | None] = mapped_column(String(20))
     loading_point: Mapped[str | None] = mapped_column(String(20))
     required_date: Mapped[date | None] = mapped_column(Date)
+    production_date: Mapped[date | None] = mapped_column(Date)
     quantity_kg: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

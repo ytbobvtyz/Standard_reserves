@@ -24,6 +24,7 @@ class GenerateOrdersBulkRequest(BaseModel):
 class MovementHint(BaseModel):
     stage: Literal["no_ready", "ready", "collected"]
     trade_document: str | None = None
+    outbound_delivery: str | None = None
     line_no: str | None = None
     loading_point: str | None = None
     required_date: date | None = None
@@ -31,6 +32,7 @@ class MovementHint(BaseModel):
     age_days: int | None = None
     target_days: int | None = None
     level: Literal["ok", "warning", "overdue", "unknown"] | None = None
+    shipment_band: Literal["ideal", "normal", "minor", "critical"] | None = None
 
 
 class DeficitItem(BaseModel):

@@ -43,7 +43,7 @@ import { downloadBlob, filenameFromContentDisposition } from '../utils/download'
 import { formatShortName } from '../utils/format'
 import { categoryFactor, formatFactor, type CoefficientParams } from '../utils/requirement'
 import { todayStamp } from '../utils/b2b'
-import { movementHintText } from '../utils/movementHint'
+import { movementHintText, noReadyHintText, productionTone, readyHintText, shipmentTone } from '../utils/movementHint'
 
 function formatQty(value: number, unit: Unit): string {
   return new Intl.NumberFormat('ru-RU', {
@@ -153,35 +153,34 @@ function movementColumn(
     onHeaderCell: () => ({
       className: `${edgeClass} logistics-movement-header`,
     }),
-    onCell: (record) => {
-      const names = [edgeClass]
-      if (dataIndex === 'no_ready' && record.production_level === 'overdue') {
-        names.push('logistics-production-overdue')
-      }
-      if (dataIndex === 'no_ready' && record.production_level === 'warning') {
-        names.push('logistics-production-warning')
-      }
-      return { className: names.join(' ') }
-    },
+    onCell: () => ({ className: edgeClass }),
     sorter: () => 0,
     sortOrder: sort?.column === dataIndex ? sort.order : null,
     render: (value: number | null | undefined, record) => {
-      const cell = <QuantityCell value={value ?? 0} unit={unit} />
-      if (dataIndex === 'on_way') {
-        return cell
-      }
+      const amount = value ?? 0
       const lines = (record.movements ?? []).filter((line) => line.stage === dataIndex)
-      if (lines.length === 0) {
+      const tone =
+        dataIndex === 'no_ready'
+          ? productionTone(amount, lines)
+          : dataIndex === 'ready'
+            ? shipmentTone(amount, lines)
+            : null
+      const cell = tone ? (
+        <Tag color={tone}>{formatQty(amount, unit)}</Tag>
+      ) : (
+        <QuantityCell value={amount} unit={unit} />
+      )
+      if (dataIndex === 'on_way' || lines.length === 0) {
         return cell
       }
+      const hint =
+        dataIndex === 'no_ready'
+          ? noReadyHintText(lines)
+          : dataIndex === 'ready'
+            ? readyHintText(lines)
+            : movementHintText(lines, unit, record.weight_kg ?? 0)
       return (
-        <Tooltip
-          title={
-            <span style={{ whiteSpace: 'pre-line' }}>
-              {movementHintText(lines, unit, record.weight_kg ?? 0)}
-            </span>
-          }
-        >
+        <Tooltip title={<span style={{ whiteSpace: 'pre-line' }}>{hint}</span>}>
           {cell}
         </Tooltip>
       )

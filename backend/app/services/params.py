@@ -14,6 +14,9 @@ from app.schemas.params import (
     DEFAULT_PRODUCTION_DAYS_A,
     DEFAULT_PRODUCTION_DAYS_B,
     DEFAULT_PRODUCTION_DAYS_C,
+    DEFAULT_SHIPMENT_BREACH_DAYS,
+    DEFAULT_SHIPMENT_IDEAL_DAYS,
+    DEFAULT_SHIPMENT_NORMAL_DAYS,
     ParamsLastModifiedBy,
     ParamsResponse,
     ParamsUpdate,
@@ -34,6 +37,9 @@ def _defaults_row() -> Params:
         production_days_a=DEFAULT_PRODUCTION_DAYS_A,
         production_days_b=DEFAULT_PRODUCTION_DAYS_B,
         production_days_c=DEFAULT_PRODUCTION_DAYS_C,
+        shipment_ideal_days=DEFAULT_SHIPMENT_IDEAL_DAYS,
+        shipment_normal_days=DEFAULT_SHIPMENT_NORMAL_DAYS,
+        shipment_breach_days=DEFAULT_SHIPMENT_BREACH_DAYS,
     )
 
 
@@ -83,6 +89,9 @@ def to_response(row: Params) -> ParamsResponse:
         production_days_a=row.production_days_a,
         production_days_b=row.production_days_b,
         production_days_c=row.production_days_c,
+        shipment_ideal_days=row.shipment_ideal_days,
+        shipment_normal_days=row.shipment_normal_days,
+        shipment_breach_days=row.shipment_breach_days,
         last_modified_by=(
             None if user is None else ParamsLastModifiedBy.model_validate(user)
         ),
@@ -123,6 +132,9 @@ async def update_params(
     row.production_days_a = body.production_days_a
     row.production_days_b = body.production_days_b
     row.production_days_c = body.production_days_c
+    row.shipment_ideal_days = body.shipment_ideal_days
+    row.shipment_normal_days = body.shipment_normal_days
+    row.shipment_breach_days = body.shipment_breach_days
     row.last_modified_by = user_id
     row.last_modified_at = datetime.now(UTC)
     row.updated_at = datetime.now(UTC)
@@ -139,6 +151,9 @@ async def update_params(
         production_days_a=row.production_days_a,
         production_days_b=row.production_days_b,
         production_days_c=row.production_days_c,
+        shipment_ideal_days=row.shipment_ideal_days,
+        shipment_normal_days=row.shipment_normal_days,
+        shipment_breach_days=row.shipment_breach_days,
         last_modified_by=(
             None if user is None else ParamsLastModifiedBy.model_validate(user)
         ),

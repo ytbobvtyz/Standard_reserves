@@ -325,6 +325,9 @@ async def test_dashboard_requirement_recalculates_after_coeff_change(
             "production_days_a": 10,
             "production_days_b": 20,
             "production_days_c": 60,
+            "shipment_ideal_days": 3,
+            "shipment_normal_days": 7,
+            "shipment_breach_days": 14,
         },
     )
     assert updated.status_code == 200, updated.text
@@ -1995,3 +1998,79 @@ async def test_upload_stores_movement_lines_and_aging(
     assert summary.status_code == 200, summary.text
     assert summary.json()["data"]["production_overdue_lines"] == 1
     assert summary.json()["data"]["production_warning_lines"] == 1
+
+
+async def test_ready_rows_are_aged_from_production_date(
+    client: AsyncClient,
+    logistics_user: AuthUser,
+    logistics_catalog: dict,
+) -> None:
+    token = await login_token(client, logistics_user)
+    warehouse = logistics_catalog["warehouse_code"]
+    today = date.today()
+    headers = MOVING_HEADERS + ["ТоргДокумент", "Дата создания ИП", "Исх. поставка"]
+
+    def ready(document: str, produced: date | None, delivery: str) -> dict:
+        row = _moving_row(
+            product_code=TEST_PRODUCT_DEFICIT,
+            warehouse="F005",
+            opened=0,
+            net=4,
+            status="A",
+            unit="КГ",
+        )
+        row["ТоргДокумент"] = document
+        row["Дата создания ИП"] = produced
+        row["Исх. поставка"] = delivery
+        return row
+
+    response = await client.post(
+        "/api/v1/logistics/normative/upload",
+        headers=auth_header(token),
+        files=_upload_files(
+            [
+                _available_row(
+                    product_code=TEST_PRODUCT_DEFICIT,
+                    warehouse="F005",
+                    available=1,
+                )
+            ],
+            moving_content=_sheet(
+                headers,
+                [
+                    ready("IDEAL", today - timedelta(days=2), "3000000002"),
+                    ready("NORMAL", today - timedelta(days=5), "3000000005"),
+                    ready("MINOR", today - timedelta(days=10), "3000000010"),
+                    ready("CRITICAL", today - timedelta(days=16), "3000000016"),
+                    ready("NODATE", None, "3000000000"),
+                ],
+            ),
+        ),
+    )
+    assert response.status_code == 200, response.text
+
+    dashboard = await client.get(
+        "/api/v1/logistics/normative/dashboard",
+        params={"warehouse_code": warehouse, "unit": "т"},
+        headers=auth_header(token),
+    )
+    assert dashboard.status_code == 200, dashboard.text
+    item = _item(_warehouse(dashboard.json()["data"], warehouse), TEST_PRODUCT_DEFICIT)
+    bands = {
+        line["trade_document"]: line["shipment_band"]
+        for line in item["movements"]
+        if line["stage"] == "ready"
+    }
+    assert bands == {
+        "IDEAL": "ideal",
+        "NORMAL": "normal",
+        "MINOR": "minor",
+        "CRITICAL": "critical",
+        "NODATE": None,
+    }
+    deliveries = {
+        line["trade_document"]: line["outbound_delivery"]
+        for line in item["movements"]
+        if line["stage"] == "ready"
+    }
+    assert deliveries["CRITICAL"] == "3000000016"

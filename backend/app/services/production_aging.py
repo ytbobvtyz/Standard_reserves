@@ -46,6 +46,16 @@ class ProductionDays:
         return self.category_a
 
 
+@dataclass(frozen=True)
+class ShipmentLimits:
+    ideal: int = 3
+    normal: int = 7
+    breach: int = 14
+
+
+ShipmentBand = Literal["ideal", "normal", "minor", "critical"]
+
+
 def classify_age(age_days: int | None, target_days: int) -> AgingLevel:
     if age_days is None:
         return "unknown"
@@ -58,6 +68,21 @@ def classify_age(age_days: int | None, target_days: int) -> AgingLevel:
     return "ok"
 
 
+def classify_shipment(
+    age_days: int | None,
+    limits: ShipmentLimits,
+) -> ShipmentBand | None:
+    if age_days is None or age_days < 0:
+        return None
+    if age_days <= limits.ideal:
+        return "ideal"
+    if age_days <= limits.normal:
+        return "normal"
+    if age_days <= limits.breach:
+        return "minor"
+    return "critical"
+
+
 def age_on(required: date | None, today: date) -> int | None:
     if required is None:
         return None
@@ -66,6 +91,17 @@ def age_on(required: date | None, today: date) -> int | None:
 
 def _tons(kg: Decimal) -> Decimal:
     return (kg / Decimal("1000")).quantize(TON, rounding=ROUND_HALF_UP)
+
+
+async def load_shipment_limits(db: AsyncSession) -> ShipmentLimits:
+    row = await db.get(Params, 1)
+    if row is None:
+        return ShipmentLimits()
+    return ShipmentLimits(
+        ideal=int(row.shipment_ideal_days),
+        normal=int(row.shipment_normal_days),
+        breach=int(row.shipment_breach_days),
+    )
 
 
 async def load_production_days(db: AsyncSession) -> ProductionDays:
@@ -247,14 +283,24 @@ def _hint(
     *,
     category: str,
     days: ProductionDays,
+    shipment: ShipmentLimits,
     today: date,
 ) -> MovementHint:
-    target = days.for_category(category) if line.stage == "no_ready" else None
-    age = age_on(line.required_date, today) if line.stage == "no_ready" else None
-    level = classify_age(age, target) if target is not None else None
+    target = None
+    age = None
+    level = None
+    band = None
+    if line.stage == "no_ready":
+        target = days.for_category(category)
+        age = age_on(line.required_date, today)
+        level = classify_age(age, target)
+    elif line.stage == "ready":
+        age = age_on(line.production_date, today)
+        band = classify_shipment(age, shipment)
     return MovementHint(
         stage=line.stage,  # type: ignore[arg-type]
         trade_document=line.trade_document,
+        outbound_delivery=line.outbound_delivery,
         line_no=line.line_no,
         loading_point=line.loading_point,
         required_date=line.required_date,
@@ -262,6 +308,7 @@ def _hint(
         age_days=age,
         target_days=target,
         level=level,
+        shipment_band=band,
     )
 
 
@@ -284,6 +331,7 @@ async def attach_movements(
 ) -> None:
     current = today or date.today()
     days = await load_production_days(db)
+    shipment = await load_shipment_limits(db)
     result = await db.execute(select(MovementLine))
     grouped: dict[tuple[int, int], list[MovementLine]] = defaultdict(list)
     for line in result.scalars().all():
@@ -294,6 +342,7 @@ async def attach_movements(
                 item,
                 grouped.get((warehouse.warehouse_code, item.product_code), []),
                 days=days,
+                shipment=shipment,
                 today=current,
             )
 
@@ -303,6 +352,7 @@ def _apply_item_movements(
     lines: list[MovementLine],
     *,
     days: ProductionDays,
+    shipment: ShipmentLimits,
     today: date,
 ) -> None:
     ordered = sorted(
@@ -314,7 +364,14 @@ def _apply_item_movements(
         ),
     )
     hints = [
-        _hint(line, category=item.category, days=days, today=today) for line in ordered
+        _hint(
+            line,
+            category=item.category,
+            days=days,
+            shipment=shipment,
+            today=today,
+        )
+        for line in ordered
     ]
     item.movements = hints
     item.production_level = _production_level(hints)

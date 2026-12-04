@@ -592,6 +592,27 @@ async def db_ready() -> AsyncGenerator[None, None]:
                     ALTER TABLE params
                         ADD COLUMN IF NOT EXISTS production_days_c
                         INTEGER NOT NULL DEFAULT 60;
+                    ALTER TABLE params
+                        ADD COLUMN IF NOT EXISTS shipment_ideal_days
+                        INTEGER NOT NULL DEFAULT 3;
+                    ALTER TABLE params
+                        ADD COLUMN IF NOT EXISTS shipment_normal_days
+                        INTEGER NOT NULL DEFAULT 7;
+                    ALTER TABLE params
+                        ADD COLUMN IF NOT EXISTS shipment_breach_days
+                        INTEGER NOT NULL DEFAULT 14;
+                EXCEPTION
+                    WHEN undefined_table THEN NULL;
+                END $$;
+                """))
+        await connection.execute(text("""
+                DO $$
+                BEGIN
+                    ALTER TABLE movement_lines
+                        ADD COLUMN IF NOT EXISTS production_date DATE;
+                    ALTER TABLE movement_lines
+                        ADD COLUMN IF NOT EXISTS outbound_delivery
+                        VARCHAR(40);
                 EXCEPTION
                     WHEN undefined_table THEN NULL;
                 END $$;
@@ -610,6 +631,9 @@ async def db_ready() -> AsyncGenerator[None, None]:
                         production_days_a = 10,
                         production_days_b = 20,
                         production_days_c = 60,
+                        shipment_ideal_days = 3,
+                        shipment_normal_days = 7,
+                        shipment_breach_days = 14,
                         last_modified_by = NULL,
                         last_modified_at = NULL
                     WHERE id = 1;

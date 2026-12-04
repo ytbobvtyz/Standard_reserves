@@ -15,6 +15,9 @@ def _params_body(**overrides: object) -> dict:
         "production_days_a": 10,
         "production_days_b": 20,
         "production_days_c": 60,
+        "shipment_ideal_days": 3,
+        "shipment_normal_days": 7,
+        "shipment_breach_days": 14,
     }
     body.update(overrides)
     return body
@@ -37,6 +40,9 @@ async def test_get_params_authenticated(
     assert data["production_days_a"] == 10
     assert data["production_days_b"] == 20
     assert data["production_days_c"] == 60
+    assert data["shipment_ideal_days"] == 3
+    assert data["shipment_normal_days"] == 7
+    assert data["shipment_breach_days"] == 14
 
 
 async def test_admin_params_forbidden_for_commercial(
@@ -76,6 +82,13 @@ async def test_update_params_validation(
     )
     assert inverted.status_code == 422
 
+    flat_shipment = await client.put(
+        "/api/v1/admin/params",
+        headers=auth_header(token),
+        json=_params_body(shipment_ideal_days=7, shipment_normal_days=7),
+    )
+    assert flat_shipment.status_code == 422
+
     bad_days = await client.put(
         "/api/v1/admin/params",
         headers=auth_header(token),
@@ -109,6 +122,9 @@ async def test_update_params_saves_user_and_timestamp(
             production_days_a=12,
             production_days_b=24,
             production_days_c=90,
+            shipment_ideal_days=2,
+            shipment_normal_days=5,
+            shipment_breach_days=10,
         ),
     )
     assert response.status_code == 200, response.text
@@ -123,6 +139,9 @@ async def test_update_params_saves_user_and_timestamp(
     assert data["production_days_a"] == 12
     assert data["production_days_b"] == 24
     assert data["production_days_c"] == 90
+    assert data["shipment_ideal_days"] == 2
+    assert data["shipment_normal_days"] == 5
+    assert data["shipment_breach_days"] == 10
     assert data["last_modified_by"]["id"] == str(logistics_user.id)
     assert data["last_modified_by"]["username"] == logistics_user.username
     assert data["last_modified_at"] is not None

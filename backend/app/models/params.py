@@ -65,6 +65,20 @@ class Params(Base):
             "production_days_c BETWEEN 1 AND 365",
             name="ck_params_production_days_c",
         ),
+        CheckConstraint(
+            "shipment_ideal_days BETWEEN 1 AND 365",
+            name="ck_params_shipment_ideal",
+        ),
+        CheckConstraint(
+            "shipment_normal_days > shipment_ideal_days "
+            "AND shipment_normal_days <= 365",
+            name="ck_params_shipment_normal",
+        ),
+        CheckConstraint(
+            "shipment_breach_days > shipment_normal_days "
+            "AND shipment_breach_days <= 365",
+            name="ck_params_shipment_breach",
+        ),
         Index("idx_params_last_modified_by", "last_modified_by"),
     )
 
@@ -123,6 +137,21 @@ class Params(Base):
         Integer,
         nullable=False,
         server_default=text("60"),
+    )
+    shipment_ideal_days: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("3"),
+    )
+    shipment_normal_days: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("7"),
+    )
+    shipment_breach_days: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("14"),
     )
     last_modified_by: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
