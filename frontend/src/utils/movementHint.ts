@@ -44,20 +44,39 @@ const SHIPMENT_LABEL: Record<NonNullable<MovementHint['shipment_band']>, string>
   ideal: 'идеально',
 }
 
-export function shipmentTone(amount: number, lines: MovementHint[]): ShipmentTone | null {
-  if (amount <= 0) {
-    return null
-  }
-  const ranked = lines.filter((line) => line.shipment_band)
+const COLLECTION_LABEL: Record<NonNullable<MovementHint['collection_band']>, string> = {
+  critical: 'критично',
+  minor: 'плохо',
+  normal: 'нормально',
+  ideal: 'хорошо',
+}
+
+function worstBand(
+  lines: MovementHint[],
+  bandOf: (line: MovementHint) => MovementHint['shipment_band'],
+): ShipmentTone | null {
+  const ranked = lines.filter((line) => bandOf(line))
   if (ranked.length === 0) {
     return null
   }
   const worst = ranked.reduce((current, line) =>
-    SHIPMENT_RANK[line.shipment_band!] > SHIPMENT_RANK[current.shipment_band!]
-      ? line
-      : current,
+    SHIPMENT_RANK[bandOf(line)!] > SHIPMENT_RANK[bandOf(current)!] ? line : current,
   )
-  return SHIPMENT_TONE[worst.shipment_band!]
+  return SHIPMENT_TONE[bandOf(worst)!]
+}
+
+export function shipmentTone(amount: number, lines: MovementHint[]): ShipmentTone | null {
+  if (amount <= 0) {
+    return null
+  }
+  return worstBand(lines, (line) => line.shipment_band)
+}
+
+export function collectionTone(amount: number, lines: MovementHint[]): ShipmentTone | null {
+  if (amount <= 0) {
+    return null
+  }
+  return worstBand(lines, (line) => line.collection_band)
 }
 
 function shipmentAgeLabel(line: MovementHint): string {
@@ -91,6 +110,43 @@ export function readyHintText(lines: MovementHint[]): string {
       : `${ordered.length} ИП, критичных нет`
   const shown = ordered.slice(0, 12)
   const rows = shown.map((line) => `${deliveryTitle(line)} · ${shipmentAgeLabel(line)}`)
+  if (ordered.length > shown.length) {
+    rows.push(`ещё ${ordered.length - shown.length}`)
+  }
+  return [summary, ...rows].join('\n')
+}
+
+function collectionAgeLabel(line: MovementHint): string {
+  if (line.age_days == null) {
+    return 'нет даты'
+  }
+  if (line.age_days < 0) {
+    return 'дата ещё не наступила'
+  }
+  const band = line.collection_band ? `, ${COLLECTION_LABEL[line.collection_band]}` : ''
+  return `${line.age_days} дн. с создания ТЗ${band}`
+}
+
+export function collectedHintText(lines: MovementHint[]): string {
+  const ordered = [...lines].sort((left, right) => {
+    if (left.age_days == null && right.age_days == null) {
+      return 0
+    }
+    if (left.age_days == null) {
+      return 1
+    }
+    if (right.age_days == null) {
+      return -1
+    }
+    return right.age_days - left.age_days
+  })
+  const critical = ordered.filter((line) => line.collection_band === 'critical').length
+  const summary =
+    critical > 0
+      ? `${ordered.length} ИП, критично ${critical}`
+      : `${ordered.length} ИП, критичных нет`
+  const shown = ordered.slice(0, 12)
+  const rows = shown.map((line) => `${deliveryTitle(line)} · ${collectionAgeLabel(line)}`)
   if (ordered.length > shown.length) {
     rows.push(`ещё ${ordered.length - shown.length}`)
   }

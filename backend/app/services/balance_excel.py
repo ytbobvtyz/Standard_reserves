@@ -70,6 +70,7 @@ OPTIONAL_MOVING_COLUMNS = (
     "Пункт отгрузки",
     "Треб. дата поставки",
     "Дата создания ИП",
+    "Дата создания ТЗ",
     "Исх. поставка",
 )
 
@@ -125,6 +126,7 @@ class _MovingRow:
     loading_point: str | None = None
     required_date: date | None = None
     production_date: date | None = None
+    collection_date: date | None = None
 
 
 @dataclass
@@ -138,6 +140,7 @@ class MovementDraft:
     loading_point: str | None
     required_date: date | None
     production_date: date | None
+    collection_date: date | None
     quantity_kg: Decimal
 
 
@@ -444,6 +447,12 @@ def _parse_moving(
                     _value(row, headers, "Дата создания ИП"),
                     "Дата создания ИП",
                 )
+            collection_date = None
+            if "Дата создания ТЗ" in headers:
+                collection_date = _optional_date(
+                    _value(row, headers, "Дата создания ТЗ"),
+                    "Дата создания ТЗ",
+                )
             parsed.append(
                 _MovingRow(
                     excel_row=excel_row,
@@ -475,6 +484,7 @@ def _parse_moving(
                     loading_point=_cell_text(_value(row, headers, "Пункт отгрузки")),
                     required_date=required_date,
                     production_date=production_date,
+                    collection_date=collection_date,
                 )
             )
         except ValueError as exc:
@@ -737,6 +747,7 @@ async def _prepare(
                         loading_point=row.loading_point,
                         required_date=row.required_date,
                         production_date=row.production_date,
+                        collection_date=row.collection_date,
                         quantity_kg=_quantize(quantity),
                     )
                 )
@@ -930,6 +941,7 @@ async def upload_balances(
                 loading_point=draft.loading_point,
                 required_date=draft.required_date,
                 production_date=draft.production_date,
+                collection_date=draft.collection_date,
                 quantity_kg=draft.quantity_kg,
             )
         )

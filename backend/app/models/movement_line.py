@@ -66,6 +66,7 @@ class MovementLine(Base):
     loading_point: Mapped[str | None] = mapped_column(String(20))
     required_date: Mapped[date | None] = mapped_column(Date)
     production_date: Mapped[date | None] = mapped_column(Date)
+    collection_date: Mapped[date | None] = mapped_column(Date)
     quantity_kg: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

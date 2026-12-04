@@ -20,6 +20,9 @@ DEFAULT_PRODUCTION_DAYS_C = 60
 DEFAULT_SHIPMENT_IDEAL_DAYS = 3
 DEFAULT_SHIPMENT_NORMAL_DAYS = 7
 DEFAULT_SHIPMENT_BREACH_DAYS = 14
+DEFAULT_COLLECTION_IDEAL_DAYS = 1
+DEFAULT_COLLECTION_NORMAL_DAYS = 3
+DEFAULT_COLLECTION_BREACH_DAYS = 7
 PRODUCTION_DAYS_MIN = 1
 PRODUCTION_DAYS_MAX = 365
 
@@ -66,6 +69,9 @@ class ParamsResponse(BaseModel):
     shipment_ideal_days: int
     shipment_normal_days: int
     shipment_breach_days: int
+    collection_ideal_days: int
+    collection_normal_days: int
+    collection_breach_days: int
     last_modified_by: ParamsLastModifiedBy | None = None
     last_modified_at: datetime | None = None
 
@@ -88,6 +94,15 @@ class ParamsUpdate(BaseModel):
         ..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX
     )
     shipment_breach_days: int = Field(
+        ..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX
+    )
+    collection_ideal_days: int = Field(
+        ..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX
+    )
+    collection_normal_days: int = Field(
+        ..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX
+    )
+    collection_breach_days: int = Field(
         ..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX
     )
 
@@ -119,6 +134,17 @@ class ParamsUpdate(BaseModel):
             raise ValueError("Срок отгрузки — целое число дней от 1 до 365")
         return value
 
+    @field_validator(
+        "collection_ideal_days",
+        "collection_normal_days",
+        "collection_breach_days",
+    )
+    @classmethod
+    def check_collection_days(cls, value: int) -> int:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("Срок сбора — целое число дней от 1 до 365")
+        return value
+
     @model_validator(mode="after")
     def coverage_bounds(self) -> "ParamsUpdate":
         if self.coverage_high_months >= self.coverage_low_months:
@@ -133,5 +159,13 @@ class ParamsUpdate(BaseModel):
             raise ValueError(
                 "Сроки отгрузки должны расти: идеально, затем нормально, "
                 "затем некритичное нарушение"
+            )
+        if not (
+            self.collection_ideal_days
+            < self.collection_normal_days
+            < self.collection_breach_days
+        ):
+            raise ValueError(
+                "Сроки сбора должны расти: хорошо, затем нормально, затем плохо"
             )
         return self

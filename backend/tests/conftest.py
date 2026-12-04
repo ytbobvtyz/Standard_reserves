@@ -601,6 +601,15 @@ async def db_ready() -> AsyncGenerator[None, None]:
                     ALTER TABLE params
                         ADD COLUMN IF NOT EXISTS shipment_breach_days
                         INTEGER NOT NULL DEFAULT 14;
+                    ALTER TABLE params
+                        ADD COLUMN IF NOT EXISTS collection_ideal_days
+                        INTEGER NOT NULL DEFAULT 1;
+                    ALTER TABLE params
+                        ADD COLUMN IF NOT EXISTS collection_normal_days
+                        INTEGER NOT NULL DEFAULT 3;
+                    ALTER TABLE params
+                        ADD COLUMN IF NOT EXISTS collection_breach_days
+                        INTEGER NOT NULL DEFAULT 7;
                 EXCEPTION
                     WHEN undefined_table THEN NULL;
                 END $$;
@@ -613,6 +622,8 @@ async def db_ready() -> AsyncGenerator[None, None]:
                     ALTER TABLE movement_lines
                         ADD COLUMN IF NOT EXISTS outbound_delivery
                         VARCHAR(40);
+                    ALTER TABLE movement_lines
+                        ADD COLUMN IF NOT EXISTS collection_date DATE;
                 EXCEPTION
                     WHEN undefined_table THEN NULL;
                 END $$;
@@ -634,6 +645,9 @@ async def db_ready() -> AsyncGenerator[None, None]:
                         shipment_ideal_days = 3,
                         shipment_normal_days = 7,
                         shipment_breach_days = 14,
+                        collection_ideal_days = 1,
+                        collection_normal_days = 3,
+                        collection_breach_days = 7,
                         last_modified_by = NULL,
                         last_modified_at = NULL
                     WHERE id = 1;

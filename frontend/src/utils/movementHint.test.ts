@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  collectedHintText,
+  collectionTone,
   movementHintText,
   movementRowsLabel,
   noReadyHintText,
@@ -55,6 +57,35 @@ describe('shipmentTone', () => {
     expect(shipmentTone(1, [ready('ideal', 3)])).toBe('green')
     expect(shipmentTone(1, [ready(null, null)])).toBeNull()
     expect(shipmentTone(0, [ready('critical', 20)])).toBeNull()
+  })
+})
+
+describe('collectionTone', () => {
+  const collected = (band: MovementHint['collection_band'], age: number | null) =>
+    line({ stage: 'collected', collection_band: band, age_days: age })
+
+  it('keeps day 1 green, day 3 yellow, day 7 orange and day 8 red', () => {
+    expect(collectionTone(1, [collected('ideal', 1)])).toBe('green')
+    expect(collectionTone(1, [collected('ideal', 1), collected('normal', 3)])).toBe('yellow')
+    expect(collectionTone(1, [collected('normal', 3), collected('minor', 7)])).toBe('orange')
+    expect(collectionTone(1, [collected('minor', 7), collected('critical', 8)])).toBe('red')
+    expect(collectionTone(1, [collected(null, null)])).toBeNull()
+  })
+})
+
+describe('collectedHintText', () => {
+  it('names the outgoing delivery and days since the transport order', () => {
+    expect(
+      collectedHintText([
+        line({
+          stage: 'collected',
+          outbound_delivery: '3000000008',
+          line_no: '30',
+          age_days: 8,
+          collection_band: 'critical',
+        }),
+      ]),
+    ).toBe('1 ИП, критично 1\n3000000008, поз. 30 · 8 дн. с создания ТЗ, критично')
   })
 })
 

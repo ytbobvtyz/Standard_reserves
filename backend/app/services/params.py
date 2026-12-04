@@ -9,6 +9,9 @@ from sqlalchemy.orm import selectinload
 from app.models.params import Params
 from app.models.user import User
 from app.schemas.params import (
+    DEFAULT_COLLECTION_BREACH_DAYS,
+    DEFAULT_COLLECTION_IDEAL_DAYS,
+    DEFAULT_COLLECTION_NORMAL_DAYS,
     DEFAULT_COVERAGE_HIGH_MONTHS,
     DEFAULT_COVERAGE_LOW_MONTHS,
     DEFAULT_PRODUCTION_DAYS_A,
@@ -40,6 +43,9 @@ def _defaults_row() -> Params:
         shipment_ideal_days=DEFAULT_SHIPMENT_IDEAL_DAYS,
         shipment_normal_days=DEFAULT_SHIPMENT_NORMAL_DAYS,
         shipment_breach_days=DEFAULT_SHIPMENT_BREACH_DAYS,
+        collection_ideal_days=DEFAULT_COLLECTION_IDEAL_DAYS,
+        collection_normal_days=DEFAULT_COLLECTION_NORMAL_DAYS,
+        collection_breach_days=DEFAULT_COLLECTION_BREACH_DAYS,
     )
 
 
@@ -92,6 +98,9 @@ def to_response(row: Params) -> ParamsResponse:
         shipment_ideal_days=row.shipment_ideal_days,
         shipment_normal_days=row.shipment_normal_days,
         shipment_breach_days=row.shipment_breach_days,
+        collection_ideal_days=row.collection_ideal_days,
+        collection_normal_days=row.collection_normal_days,
+        collection_breach_days=row.collection_breach_days,
         last_modified_by=(
             None if user is None else ParamsLastModifiedBy.model_validate(user)
         ),
@@ -135,6 +144,9 @@ async def update_params(
     row.shipment_ideal_days = body.shipment_ideal_days
     row.shipment_normal_days = body.shipment_normal_days
     row.shipment_breach_days = body.shipment_breach_days
+    row.collection_ideal_days = body.collection_ideal_days
+    row.collection_normal_days = body.collection_normal_days
+    row.collection_breach_days = body.collection_breach_days
     row.last_modified_by = user_id
     row.last_modified_at = datetime.now(UTC)
     row.updated_at = datetime.now(UTC)
@@ -154,6 +166,9 @@ async def update_params(
         shipment_ideal_days=row.shipment_ideal_days,
         shipment_normal_days=row.shipment_normal_days,
         shipment_breach_days=row.shipment_breach_days,
+        collection_ideal_days=row.collection_ideal_days,
+        collection_normal_days=row.collection_normal_days,
+        collection_breach_days=row.collection_breach_days,
         last_modified_by=(
             None if user is None else ParamsLastModifiedBy.model_validate(user)
         ),

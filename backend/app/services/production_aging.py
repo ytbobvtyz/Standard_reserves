@@ -104,6 +104,17 @@ async def load_shipment_limits(db: AsyncSession) -> ShipmentLimits:
     )
 
 
+async def load_collection_limits(db: AsyncSession) -> ShipmentLimits:
+    row = await db.get(Params, 1)
+    if row is None:
+        return ShipmentLimits(ideal=1, normal=3, breach=7)
+    return ShipmentLimits(
+        ideal=int(row.collection_ideal_days),
+        normal=int(row.collection_normal_days),
+        breach=int(row.collection_breach_days),
+    )
+
+
 async def load_production_days(db: AsyncSession) -> ProductionDays:
     row = await db.get(Params, 1)
     if row is None:
@@ -284,12 +295,14 @@ def _hint(
     category: str,
     days: ProductionDays,
     shipment: ShipmentLimits,
+    collection: ShipmentLimits,
     today: date,
 ) -> MovementHint:
     target = None
     age = None
     level = None
     band = None
+    collected = None
     if line.stage == "no_ready":
         target = days.for_category(category)
         age = age_on(line.required_date, today)
@@ -297,6 +310,9 @@ def _hint(
     elif line.stage == "ready":
         age = age_on(line.production_date, today)
         band = classify_shipment(age, shipment)
+    elif line.stage == "collected":
+        age = age_on(line.collection_date, today)
+        collected = classify_shipment(age, collection)
     return MovementHint(
         stage=line.stage,  # type: ignore[arg-type]
         trade_document=line.trade_document,
@@ -309,6 +325,7 @@ def _hint(
         target_days=target,
         level=level,
         shipment_band=band,
+        collection_band=collected,
     )
 
 
@@ -332,6 +349,7 @@ async def attach_movements(
     current = today or date.today()
     days = await load_production_days(db)
     shipment = await load_shipment_limits(db)
+    collection = await load_collection_limits(db)
     result = await db.execute(select(MovementLine))
     grouped: dict[tuple[int, int], list[MovementLine]] = defaultdict(list)
     for line in result.scalars().all():
@@ -343,6 +361,7 @@ async def attach_movements(
                 grouped.get((warehouse.warehouse_code, item.product_code), []),
                 days=days,
                 shipment=shipment,
+                collection=collection,
                 today=current,
             )
 
@@ -353,6 +372,7 @@ def _apply_item_movements(
     *,
     days: ProductionDays,
     shipment: ShipmentLimits,
+    collection: ShipmentLimits,
     today: date,
 ) -> None:
     ordered = sorted(
@@ -369,6 +389,7 @@ def _apply_item_movements(
             category=item.category,
             days=days,
             shipment=shipment,
+            collection=collection,
             today=today,
         )
         for line in ordered

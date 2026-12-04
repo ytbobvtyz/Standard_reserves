@@ -18,6 +18,9 @@ const params: SystemParams = {
   shipment_ideal_days: 3,
   shipment_normal_days: 7,
   shipment_breach_days: 14,
+  collection_ideal_days: 1,
+  collection_normal_days: 3,
+  collection_breach_days: 7,
   last_modified_by: {
     id: '44444444-4444-4444-4444-444444444444',
     username: 'logistics',
@@ -70,6 +73,9 @@ describe('AdminParamsPage', () => {
     expect(screen.getByText('Срок отгрузки произведённого')).toBeTruthy()
     expect(screen.getByText('Идеально до, дни')).toBeTruthy()
     expect(screen.getByText('Некритичное нарушение до, дни')).toBeTruthy()
+    expect(screen.getByText('Срок сбора в ТС')).toBeTruthy()
+    expect(screen.getByText('Хорошо до, дни')).toBeTruthy()
+    expect(screen.getByText('Плохо до, дни')).toBeTruthy()
     expect(screen.getByText(/logistics/)).toBeTruthy()
     expect(getParams).toHaveBeenCalled()
   })

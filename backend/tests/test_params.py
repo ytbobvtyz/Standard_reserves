@@ -18,6 +18,9 @@ def _params_body(**overrides: object) -> dict:
         "shipment_ideal_days": 3,
         "shipment_normal_days": 7,
         "shipment_breach_days": 14,
+        "collection_ideal_days": 1,
+        "collection_normal_days": 3,
+        "collection_breach_days": 7,
     }
     body.update(overrides)
     return body
@@ -43,6 +46,9 @@ async def test_get_params_authenticated(
     assert data["shipment_ideal_days"] == 3
     assert data["shipment_normal_days"] == 7
     assert data["shipment_breach_days"] == 14
+    assert data["collection_ideal_days"] == 1
+    assert data["collection_normal_days"] == 3
+    assert data["collection_breach_days"] == 7
 
 
 async def test_admin_params_forbidden_for_commercial(
@@ -89,6 +95,13 @@ async def test_update_params_validation(
     )
     assert flat_shipment.status_code == 422
 
+    flat_collection = await client.put(
+        "/api/v1/admin/params",
+        headers=auth_header(token),
+        json=_params_body(collection_ideal_days=3, collection_normal_days=3),
+    )
+    assert flat_collection.status_code == 422
+
     bad_days = await client.put(
         "/api/v1/admin/params",
         headers=auth_header(token),
@@ -125,6 +138,9 @@ async def test_update_params_saves_user_and_timestamp(
             shipment_ideal_days=2,
             shipment_normal_days=5,
             shipment_breach_days=10,
+            collection_ideal_days=2,
+            collection_normal_days=4,
+            collection_breach_days=6,
         ),
     )
     assert response.status_code == 200, response.text
@@ -142,6 +158,9 @@ async def test_update_params_saves_user_and_timestamp(
     assert data["shipment_ideal_days"] == 2
     assert data["shipment_normal_days"] == 5
     assert data["shipment_breach_days"] == 10
+    assert data["collection_ideal_days"] == 2
+    assert data["collection_normal_days"] == 4
+    assert data["collection_breach_days"] == 6
     assert data["last_modified_by"]["id"] == str(logistics_user.id)
     assert data["last_modified_by"]["username"] == logistics_user.username
     assert data["last_modified_at"] is not None

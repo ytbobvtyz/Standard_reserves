@@ -29,6 +29,9 @@ interface ParamsForm {
   shipment_ideal_days: number
   shipment_normal_days: number
   shipment_breach_days: number
+  collection_ideal_days: number
+  collection_normal_days: number
+  collection_breach_days: number
 }
 
 const COEFF_CONFIRM =
@@ -69,6 +72,9 @@ export function AdminParamsPage() {
         shipment_ideal_days: Number(params.shipment_ideal_days),
         shipment_normal_days: Number(params.shipment_normal_days),
         shipment_breach_days: Number(params.shipment_breach_days),
+        collection_ideal_days: Number(params.collection_ideal_days),
+        collection_normal_days: Number(params.collection_normal_days),
+        collection_breach_days: Number(params.collection_breach_days),
       })
     } catch (err) {
       message.error(getApiErrorMessage(err, 'Не удалось загрузить параметры'))
@@ -257,6 +263,55 @@ export function AdminParamsPage() {
                     return Promise.resolve()
                   }
                   return Promise.reject(new Error('Должен быть больше допустимого срока'))
+                },
+              }),
+            ]}
+          >
+            <InputNumber min={1} max={365} step={1} precision={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Typography.Title level={5}>Срок сбора в ТС</Typography.Title>
+          <Typography.Paragraph type="secondary">
+            Срок считается от даты создания транспортного заказа до сегодня, пока
+            строка в графе «собрано». День границы ещё входит в более мягкий цвет.
+            Дольше последней границы — красное критичное нарушение.
+          </Typography.Paragraph>
+          <Form.Item
+            name="collection_ideal_days"
+            label="Хорошо до, дни"
+            rules={[{ required: true, message: 'Укажите хороший срок' }]}
+          >
+            <InputNumber min={1} max={365} step={1} precision={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="collection_normal_days"
+            label="Нормально до, дни"
+            dependencies={['collection_ideal_days']}
+            rules={[
+              { required: true, message: 'Укажите нормальный срок' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (value > getFieldValue('collection_ideal_days')) {
+                    return Promise.resolve()
+                  }
+                  return Promise.reject(new Error('Должен быть больше хорошего срока'))
+                },
+              }),
+            ]}
+          >
+            <InputNumber min={1} max={365} step={1} precision={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="collection_breach_days"
+            label="Плохо до, дни"
+            dependencies={['collection_normal_days']}
+            rules={[
+              { required: true, message: 'Укажите границу плохого срока' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (value > getFieldValue('collection_normal_days')) {
+                    return Promise.resolve()
+                  }
+                  return Promise.reject(new Error('Должен быть больше нормального срока'))
                 },
               }),
             ]}

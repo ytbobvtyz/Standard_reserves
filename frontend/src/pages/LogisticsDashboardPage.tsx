@@ -43,7 +43,7 @@ import { downloadBlob, filenameFromContentDisposition } from '../utils/download'
 import { formatShortName } from '../utils/format'
 import { categoryFactor, formatFactor, type CoefficientParams } from '../utils/requirement'
 import { todayStamp } from '../utils/b2b'
-import { movementHintText, noReadyHintText, productionTone, readyHintText, shipmentTone } from '../utils/movementHint'
+import { collectedHintText, collectionTone, movementHintText, noReadyHintText, productionTone, readyHintText, shipmentTone } from '../utils/movementHint'
 
 function formatQty(value: number, unit: Unit): string {
   return new Intl.NumberFormat('ru-RU', {
@@ -164,7 +164,9 @@ function movementColumn(
           ? productionTone(amount, lines)
           : dataIndex === 'ready'
             ? shipmentTone(amount, lines)
-            : null
+            : dataIndex === 'collected'
+              ? collectionTone(amount, lines)
+              : null
       const cell = tone ? (
         <Tag color={tone}>{formatQty(amount, unit)}</Tag>
       ) : (
@@ -178,7 +180,9 @@ function movementColumn(
           ? noReadyHintText(lines)
           : dataIndex === 'ready'
             ? readyHintText(lines)
-            : movementHintText(lines, unit, record.weight_kg ?? 0)
+            : dataIndex === 'collected'
+              ? collectedHintText(lines)
+              : movementHintText(lines, unit, record.weight_kg ?? 0)
       return (
         <Tooltip title={<span style={{ whiteSpace: 'pre-line' }}>{hint}</span>}>
           {cell}

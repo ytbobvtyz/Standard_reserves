@@ -526,6 +526,7 @@ export interface MovementHint {
   target_days?: number | null
   level?: 'ok' | 'warning' | 'overdue' | 'unknown' | null
   shipment_band?: 'ideal' | 'normal' | 'minor' | 'critical' | null
+  collection_band?: 'ideal' | 'normal' | 'minor' | 'critical' | null
 }
 
 export interface WarehouseDeficit {
@@ -1010,6 +1011,9 @@ export interface SystemParams {
   shipment_ideal_days: number
   shipment_normal_days: number
   shipment_breach_days: number
+  collection_ideal_days: number
+  collection_normal_days: number
+  collection_breach_days: number
   last_modified_by?: {
     id: string
     username: string
@@ -1032,6 +1036,9 @@ export interface SystemParamsUpdate {
   shipment_ideal_days: number
   shipment_normal_days: number
   shipment_breach_days: number
+  collection_ideal_days: number
+  collection_normal_days: number
+  collection_breach_days: number
 }
 
 export type DashboardGroupBy = 'day' | 'week' | 'month'

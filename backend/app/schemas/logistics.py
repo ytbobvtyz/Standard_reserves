@@ -33,6 +33,7 @@ class MovementHint(BaseModel):
     target_days: int | None = None
     level: Literal["ok", "warning", "overdue", "unknown"] | None = None
     shipment_band: Literal["ideal", "normal", "minor", "critical"] | None = None
+    collection_band: Literal["ideal", "normal", "minor", "critical"] | None = None
 
 
 class DeficitItem(BaseModel):
