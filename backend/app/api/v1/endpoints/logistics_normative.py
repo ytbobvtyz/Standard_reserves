@@ -106,9 +106,7 @@ async def export_production_aging(
     return Response(
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={
-            "Content-Disposition": 'attachment; filename="production-aging.xlsx"'
-        },
+        headers={"Content-Disposition": 'attachment; filename="production-aging.xlsx"'},
     )
 
 

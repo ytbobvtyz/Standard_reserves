@@ -1055,6 +1055,8 @@ json
 
 `available` — «Доступно из запаса». `no_ready` — «Перемещения: не произведено». `ready` — «Перемещения: произведено». `collected` — «Перемещения: собрано в ТС». `on_way` — «Перемещения: в пути». `plan` — `available + no_ready + ready + collected + on_way`.
 
+У позиции есть `movements` — живые строки `movement_lines` этой пары склад + артикул — и `production_level`. Поле `production_level` равно `overdue`, если среди `no_ready` есть просрочка, иначе `warning`, если есть предупреждение, иначе `null`. Строка без даты уровень не поднимает. Элемент `movements`: `stage`, `trade_document`, `outbound_delivery`, `line_no`, `loading_point`, `required_date`, `quantity_kg`, `age_days`, `target_days`, `level` (`ok` / `warning` / `overdue` / `unknown` или `null`), `shipment_band` и `collection_band` (`ideal` / `normal` / `minor` / `critical` или `null`). Возраст — календарные дни до сегодня. Для `no_ready` он считается от «Треб. дата поставки», норма — `production_days_*` категории артикула, `level`: нет даты — `unknown`, дата в будущем — `ok`, день строго после нормы — `overdue`, с 80% нормы включительно по день нормы — `warning`, раньше — `ok`. Для `ready` возраст от «Дата создания ИП», полоса `shipment_band`: до `shipment_ideal_days` включительно `ideal`, до `shipment_normal_days` `normal`, до `shipment_breach_days` `minor`, дальше `critical`. Для `collected` возраст от «Дата создания ТЗ», полоса `collection_band` по `collection_*_days` тем же правилом. Нет даты или дата в будущем — полоса `null`. У `on_way` строк нет.
+
 `default_plant_code` и `default_plant_name` — основной завод артикула, `products.plant_id`. Нет `plant_id` — оба поля `null`, в таблице «—». Второй и третий заводы сюда не подставляются. Подбор завода для заказа по-прежнему может взять запасную площадку.
 
 `no_ready`, `ready`, `collected` и `on_way` в БД хранятся в кг. В ответе они, как `available` и `plan`, пересчитаны в запрошенную `unit`: `шт` = кг / `products.weight_kg`, `т` = кг / 1000. Если веса нет, в ответе 0. Округление: 2 знака для `шт`, 6 знаков для `т`. Пустого остатка нет: поля всегда числа, 0 если количества нет. `full_stock` в этот ответ не входит.
@@ -1079,6 +1081,19 @@ json
     "long_distance_message": "Ввиду удалённого расположения склада, пополнение возможно по железной дороге — срок доставки около 1 месяца от даты готовности продукции на производственной площадке, в связи с чем нормативы увеличены"
 }
 ```
+
+6.1.1. Сроки производства
+text
+GET /logistics/normative/production-aging
+Права: все авторизованные. Список — только `movement_lines.stage = no_ready`.
+
+Query: `warehouse_code`, `category` (`A` / `B` / `C`), `loading_point`, `level` = `all` (по умолчанию) / `overdue` / `warning` / `attention`. `attention` — `overdue` и `warning` вместе. Сводка считается после склада, категории и пункта отгрузки и до фильтра `level`.
+
+Элемент: `trade_document`, `line_no`, `loading_point`, `warehouse_code`, `warehouse_name`, `product_code`, `product_name`, `category`, `required_date`, `age_days`, `target_days`, `level`, `quantity_kg`. Сводка: `overdue_lines`, `overdue_tons`, `warning_lines`, `warning_tons`. Тонны — кг / 1000, три знака. `loading_points` — пункты отгрузки до фильтра категории и уровня, по выбранному складу.
+
+text
+GET /logistics/normative/production-aging/export
+Те же query. Права: `logistics`, `admin`. Ответ — `.xlsx`, имя `production-aging.xlsx`, лист «Сроки производства». Колонки: пункт отгрузки, склад, артикул, название, категория, разнарядка, позиция, дата выдачи, дней в работе, норма, статус, количество в кг.
 
 6.2. Проверить два Excel остатков
 text
@@ -1120,6 +1135,15 @@ moving_file	file	«Перемещения», .xlsx
 Вес нетто	ready	Если статус A (латинская или кириллическая) и «Транспортный заказ» пуст. Уже в кг, без пересчёта единицы
 Вес нетто	collected	Если статус A и «Транспортный заказ» не пуст. Уже в кг
 Стат. движ.мат.	фильтр	Пусто → no_ready; A → ready или collected; прочие значения (в образце C) в суммы не входят
+ТоргДокумент	trade_document	Необязательная. Номер разнарядки
+Поз. разнарядки	line_no	Необязательная
+Пункт отгрузки	loading_point	Необязательная
+Треб. дата поставки	required_date	Необязательная. Дата выдачи разнарядки
+Дата создания ИП	production_date	Необязательная. Дата производства
+Дата создания ТЗ	collection_date	Необязательная. Дата сбора в транспорт
+Исх. поставка	outbound_delivery	Необязательная. Номер исходящей поставки
+
+Нет необязательной колонки — соответствующее поле строки `null`. Повтор заголовка необязательной колонки — ошибка. Строка с ненулевым количеством и статусом пусто или A пишется в `movement_lines`. Статус C и нулевое количество в таблицу не попадают. `on_way` по-прежнему только из файла остатков.
 
 «ПродажнЕдиница»: `КГ` без изменений, `ШТ` × products.weight_kg, `т` × 1000. В образце встречаются только `КГ` и `ШТ`. Дубли строк файла 2 разрешены и суммируются. Пара артикул + склад из файла 2, которой нет в файле 1, не ошибка: `full_stock`, `available` и `on_way` для неё равны 0, количества перемещений суммируются как обычно.
 
@@ -1179,6 +1203,7 @@ POST /logistics/normative/upload
 4. `plan` = `available + no_ready + ready + collected + on_way`.
 5. Снимок: удалить `available_balances_history` за текущую дату UTC по складам из файла остатков и вставить `full_stock`, `available`, `plan`, `unit`, `snapshot_date`, `snapshot_at`, `uploaded_by`. Позиции, которые есть только в перемещениях и на складе вне файла остатков, дописываются в снимок точечно. Поля пути и перемещений в слепок не пишутся.
 6. Обновить `sync_metadata`.
+7. Удалить все `movement_lines` и вставить живые строки этой загрузки. Срок в строку не пишется: он считается при чтении из дат и `params`.
 
 Позиция, которой больше нет в файле остатков, исчезает со склада из этого файла и из снимка этого дня. Склад, которого нет в файле остатков, целиком не заменяется: пишутся только позиции из файла перемещений. Повторная загрузка в тот же день заменяет снимок складов из файла остатков.
 
@@ -1567,6 +1592,10 @@ json
         "avg_remaining_days": 5,
         "total_full_stock": 1234.568,
         "total_available": 987.654,
+        "production_overdue_lines": 0,
+        "production_overdue_tons": 0,
+        "production_warning_lines": 0,
+        "production_warning_tons": 0,
         "unit": "т"
     }
 }
@@ -1578,6 +1607,8 @@ Query: `unit` = `т` (по умолчанию) или `кг`, `warehouse_code` �
 `active_count` — число действующих записей `normatives`. `active_quantity` — сумма их массы. `deficit_quantity` — сумма по позициям НЗ (склад + артикул) `max(0, норматив − plan)`. `coverage_with_transfers` = `(active_quantity − deficit_quantity) / active_quantity × 100`. `coverage_available_only` — та же формула, но дефицит позиции = `max(0, норматив − available)`, без плана. `coverage_pct` совпадает с `coverage_with_transfers`. Если `active_quantity = 0`, оба покрытия равны 0. Если дефицит позиции неположительный, в сумму он не входит; при нулевой сумме дефицита покрытие 100%. `expiring_30d` — число НЗ с `expiry_date` в ближайшие 30 дней, `expiring_30d_quantity` — их масса. `avg_remaining_days` — средний остаток срока, дни; на панели KPI не показывается.
 
 `total_full_stock` и `total_available` — суммы `full_stock` и `available`, всегда в тоннах, `ROUND(value, 3)`. `unit` на них не действует. Килограммы делятся на 1000, тонны не делятся, штуки умножаются на `products.weight_kg` и делятся на 1000. Отрицательные величины входят в сумму. На дашборде это две карточки над KPI.
+
+`production_overdue_*` и `production_warning_*` — строки `no_ready` дольше нормы и с 80% нормы. Тонны с тремя знаками. `warehouse_code` их режет. `department_id`, `date_from` и `date_to` не режут: это текущие `movement_lines`, не снимок.
 
 Фильтры плашек (LOG-069):
 
@@ -3075,6 +3106,15 @@ json
         "pallet_multiple": false,
         "coverage_high_months": 2,
         "coverage_low_months": 4,
+        "production_days_a": 10,
+        "production_days_b": 20,
+        "production_days_c": 60,
+        "shipment_ideal_days": 3,
+        "shipment_normal_days": 7,
+        "shipment_breach_days": 14,
+        "collection_ideal_days": 1,
+        "collection_normal_days": 3,
+        "collection_breach_days": 7,
         "last_modified_by": {
             "id": "44444444-4444-4444-4444-444444444444",
             "username": "logistics",
@@ -3084,7 +3124,7 @@ json
     }
 }
 
-PUT /admin/params — тело: `category_a`, `category_b`, `category_c`, `remote_warehouse` (1–3, шаг 0,1), `pallet_multiple` (boolean), `coverage_high_months` и `coverage_low_months` (0,1–36, шаг 0,1, вторая граница строго больше первой). При сохранении обновляются `last_modified_by` и `last_modified_at`. Невалидный шаг, диапазон или порядок границ — 422. Потребность на дашборде пересчитывается сразу из новых коэффициентов. При `pallet_multiple = true` новые запросы коммерсанта/логиста принимаются только кратно поддонной норме (округление вверх на создании/правке черновика). Границы покрытия читает окно согласования через `GET /params`.
+PUT /admin/params — тело: `category_a`, `category_b`, `category_c`, `remote_warehouse` (1–3, шаг 0,1), `pallet_multiple` (boolean), `coverage_high_months` и `coverage_low_months` (0,1–36, шаг 0,1, вторая граница строго больше первой), `production_days_a`, `production_days_b`, `production_days_c`, `shipment_ideal_days`, `shipment_normal_days`, `shipment_breach_days`, `collection_ideal_days`, `collection_normal_days`, `collection_breach_days`. Дневные поля обязательны, целые от 1 до 365. Внутри отгрузки и внутри сбора пороги строго растут. При сохранении обновляются `last_modified_by` и `last_modified_at`. Невалидный шаг, диапазон или порядок границ — 422. Потребность на дашборде пересчитывается сразу из новых коэффициентов. Дневные нормы потребность не меняют. При `pallet_multiple = true` новые запросы коммерсанта/логиста принимаются только кратно поддонной норме (округление вверх на создании/правке черновика). Границы покрытия читает окно согласования через `GET /params`. Дневные нормы читают дашборд логиста и очередь сроков.
 
 9.12. Журнал действий
 text

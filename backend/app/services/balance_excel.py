@@ -477,9 +477,7 @@ def _parse_moving(
                         _value(row, headers, "Транспортный заказ")
                     ),
                     trade_document=_cell_text(_value(row, headers, "ТоргДокумент")),
-                    outbound_delivery=_cell_text(
-                        _value(row, headers, "Исх. поставка")
-                    ),
+                    outbound_delivery=_cell_text(_value(row, headers, "Исх. поставка")),
                     line_no=_cell_text(_value(row, headers, "Поз. разнарядки")),
                     loading_point=_cell_text(_value(row, headers, "Пункт отгрузки")),
                     required_date=required_date,

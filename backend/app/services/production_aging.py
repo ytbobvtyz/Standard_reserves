@@ -194,7 +194,7 @@ def _sort(items: list[ProductionAgingItem]) -> list[ProductionAgingItem]:
         items,
         key=lambda item: (
             _LEVEL_RANK[item.level],
-            -(item.age_days if item.age_days is not None else -10**9),
+            -(item.age_days if item.age_days is not None else -(10**9)),
             item.warehouse_name,
             item.product_code,
             item.trade_document or "",
@@ -215,9 +215,7 @@ async def list_production_aging(
     current = today or date.today()
     days = await load_production_days(db)
     rows = await _open_rows(db, warehouse_code=warehouse_code)
-    points = sorted(
-        {line.loading_point for line, _, _ in rows if line.loading_point}
-    )
+    points = sorted({line.loading_point for line, _, _ in rows if line.loading_point})
     items = [
         _item(line, product, warehouse, days, current)
         for line, product, warehouse in rows

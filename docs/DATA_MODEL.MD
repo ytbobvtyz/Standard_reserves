@@ -255,6 +255,22 @@ erDiagram
         varchar source "excel_upload / manual"
     }
 
+    movement_lines {
+        uuid id PK
+        int warehouse_code FK "склад"
+        int product_code FK "артикул"
+        varchar stage "no_ready / ready / collected"
+        varchar trade_document "ТоргДокумент, разнарядка"
+        varchar outbound_delivery "Исх. поставка"
+        varchar line_no "Поз. разнарядки"
+        varchar loading_point "Пункт отгрузки"
+        date required_date "Треб. дата поставки, дата выдачи"
+        date production_date "Дата создания ИП"
+        date collection_date "Дата создания ТЗ"
+        decimal quantity_kg "кг, больше 0"
+        timestamp created_at
+    }
+
     sync_metadata {
         int id PK "всегда 1 (singleton)"
         timestamp last_balances_sync_at "дата последней загрузки остатков"
@@ -271,6 +287,15 @@ erDiagram
         boolean pallet_multiple "запросы кратно паллетной норме"
         decimal coverage_high_months "высокая оборачиваемость, мес., по умолчанию 2"
         decimal coverage_low_months "требует разбора свыше, мес., по умолчанию 4"
+        int production_days_a "срок не произведено, кат. A, дни, по умолчанию 10"
+        int production_days_b "кат. B, по умолчанию 20"
+        int production_days_c "кат. C, по умолчанию 60"
+        int shipment_ideal_days "произведено, зелёный до, по умолчанию 3"
+        int shipment_normal_days "произведено, жёлтый до, по умолчанию 7"
+        int shipment_breach_days "произведено, оранжевый до, по умолчанию 14"
+        int collection_ideal_days "собрано, зелёный до, по умолчанию 1"
+        int collection_normal_days "собрано, жёлтый до, по умолчанию 3"
+        int collection_breach_days "собрано, оранжевый до, по умолчанию 7"
         uuid last_modified_by FK "кто изменил"
         timestamp last_modified_at "когда изменили"
         timestamp created_at
@@ -968,7 +993,7 @@ id	INTEGER	✅	Всегда 1 (PK, CHECK id = 1)
 last_balances_sync_at	TIMESTAMP	❌	Дата и время последней загрузки остатков
 last_balances_sync_by	UUID	❌	Кто загрузил → users.id
 updated_at	TIMESTAMP	✅	Дата обновления записи (по умолчанию NOW())
-При загрузке двух Excel: для складов из файла «Доступные остатки» старые строки `available_balances` удаляются, затем вставляются строки файла, к ним суммируются «Перемещения», `plan` пересчитывается. Пара из «Перемещений», которой нет в файле остатков, создаётся с нулевыми `full_stock`, `available` и `on_way`. Параллельно за текущую дату UTC перезаписывается снимок `available_balances_history` по складам из файла остатков (`full_stock`, `available`, `plan`). Склад, которого нет в файле остатков, целиком не заменяется: обновляются только позиции из файла перемещений. После этого обновляются `last_balances_sync_at` и `last_balances_sync_by`. Если проверка файлов не пройдена, запись не начинается.
+При загрузке двух Excel: для складов из файла «Доступные остатки» старые строки `available_balances` удаляются, затем вставляются строки файла, к ним суммируются «Перемещения», `plan` пересчитывается. Пара из «Перемещений», которой нет в файле остатков, создаётся с нулевыми `full_stock`, `available` и `on_way`. Параллельно за текущую дату UTC перезаписывается снимок `available_balances_history` по складам из файла остатков (`full_stock`, `available`, `plan`). Склад, которого нет в файле остатков, целиком не заменяется: обновляются только позиции из файла перемещений. В той же транзакции `movement_lines` заменяется целиком: старые строки удаляются, пишутся живые строки последней выгрузки. После этого обновляются `last_balances_sync_at` и `last_balances_sync_by`. Если проверка файлов не пройдена, запись не начинается.
 
 5.3.1. params — Глобальные коэффициенты и настройки
 Singleton-таблица (ровно одна строка, `id = 1`). Хранит коэффициенты потребности, флаг паллетной кратности и границы покрытия запаса. Потребность на дашборде считается на лету: `количество × коэф. категории × коэф. удалённости` (для неудалённого склада множитель удалённости = 1). Покрытие в окне согласования считается отдельно и коэффициенты не использует.
@@ -983,6 +1008,15 @@ CREATE TABLE params (
     pallet_multiple BOOLEAN NOT NULL DEFAULT false,
     coverage_high_months DECIMAL(4,1) NOT NULL DEFAULT 2.0 CHECK (coverage_high_months > 0 AND coverage_high_months <= 36),
     coverage_low_months DECIMAL(4,1) NOT NULL DEFAULT 4.0 CHECK (coverage_low_months > coverage_high_months AND coverage_low_months <= 36),
+    production_days_a INTEGER NOT NULL DEFAULT 10 CHECK (production_days_a BETWEEN 1 AND 365),
+    production_days_b INTEGER NOT NULL DEFAULT 20 CHECK (production_days_b BETWEEN 1 AND 365),
+    production_days_c INTEGER NOT NULL DEFAULT 60 CHECK (production_days_c BETWEEN 1 AND 365),
+    shipment_ideal_days INTEGER NOT NULL DEFAULT 3 CHECK (shipment_ideal_days BETWEEN 1 AND 365),
+    shipment_normal_days INTEGER NOT NULL DEFAULT 7 CHECK (shipment_normal_days > shipment_ideal_days AND shipment_normal_days <= 365),
+    shipment_breach_days INTEGER NOT NULL DEFAULT 14 CHECK (shipment_breach_days > shipment_normal_days AND shipment_breach_days <= 365),
+    collection_ideal_days INTEGER NOT NULL DEFAULT 1 CHECK (collection_ideal_days BETWEEN 1 AND 365),
+    collection_normal_days INTEGER NOT NULL DEFAULT 3 CHECK (collection_normal_days > collection_ideal_days AND collection_normal_days <= 365),
+    collection_breach_days INTEGER NOT NULL DEFAULT 7 CHECK (collection_breach_days > collection_normal_days AND collection_breach_days <= 365),
     last_modified_by UUID REFERENCES users(id),
     last_modified_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
@@ -992,7 +1026,35 @@ CREATE TABLE params (
 CREATE INDEX idx_params_last_modified_by ON params(last_modified_by);
 INSERT INTO params (id) VALUES (1);
 
-Значения коэффициентов — от 1 до 3 с шагом 0,1. Если `pallet_multiple = true`, при создании и правке черновика запроса коммерсантом/логистом `quantity_requested` округляется вверх до кратного поддонной норме: для `шт` шаг = `pallet_qty` (или 1 шт, если норма не задана); для `т` количество переводится в штуки через `weight_kg` (1 т = 1000 кг), округляется вверх до целых поддонов и переводится обратно в тонны. Согласующие могут менять количество свободно. `coverage_high_months` и `coverage_low_months` задают границы покрытия в месяцах: от 0,1 до 36, шаг 0,1, вторая строго больше первой. По умолчанию 2 и 4. Меняет их логист на странице параметров.
+Значения коэффициентов — от 1 до 3 с шагом 0,1. Если `pallet_multiple = true`, при создании и правке черновика запроса коммерсантом/логистом `quantity_requested` округляется вверх до кратного поддонной норме: для `шт` шаг = `pallet_qty` (или 1 шт, если норма не задана); для `т` количество переводится в штуки через `weight_kg` (1 т = 1000 кг), округляется вверх до целых поддонов и переводится обратно в тонны. Согласующие могут менять количество свободно. `coverage_high_months` и `coverage_low_months` задают границы покрытия в месяцах: от 0,1 до 36, шаг 0,1, вторая строго больше первой. По умолчанию 2 и 4. Дневные нормы — целые от 1 до 365. Внутри «произведено» и «собрано» три порога строго растут: идеально, затем нормально, затем нарушение. День порога входит в более мягкий цвет, следующий день — в следующий. Меняет их логист на странице параметров. Смена дневных норм не требует подтверждения коэффициентов и не пересчитывает потребность.
+
+5.3.2. movement_lines — Живые строки перемещений
+
+Одна строка файла «Перемещения» с ненулевым количеством и статусом пусто или A. Статус C и прочие статусы не хранятся. При каждой успешной загрузке остатков таблица очищается и заполняется заново. История строк не ведётся. Возраст считается при чтении, в таблицу не пишется.
+
+`stage`: `no_ready` — пустой «Стат. движ.мат.», количество из «Открыто (не включено в ИП)»; `ready` — статус A без транспортного заказа, количество «Вес нетто»; `collected` — статус A с транспортным заказом, количество «Вес нетто». Колонка «В пути» по-прежнему берётся из «Всего поступлений» файла остатков и в эту таблицу не входит.
+
+Необязательные колонки файла: «ТоргДокумент», «Поз. разнарядки», «Пункт отгрузки», «Треб. дата поставки», «Дата создания ИП», «Дата создания ТЗ», «Исх. поставка». Нет колонки — поле `null`.
+
+sql
+CREATE TABLE movement_lines (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    warehouse_code INTEGER NOT NULL REFERENCES objects(code) ON DELETE CASCADE,
+    product_code INTEGER NOT NULL REFERENCES products(code) ON DELETE CASCADE,
+    stage VARCHAR(20) NOT NULL CHECK (stage IN ('no_ready', 'ready', 'collected')),
+    trade_document VARCHAR(40),
+    outbound_delivery VARCHAR(40),
+    line_no VARCHAR(20),
+    loading_point VARCHAR(20),
+    required_date DATE,
+    production_date DATE,
+    collection_date DATE,
+    quantity_kg NUMERIC(14,2) NOT NULL CHECK (quantity_kg > 0),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_movement_lines_warehouse_product ON movement_lines(warehouse_code, product_code);
+CREATE INDEX idx_movement_lines_stage ON movement_lines(stage);
 
 5.4. production_requests — Партии загрузки нормативов (Excel)
 
@@ -1627,6 +1689,10 @@ EXECUTE FUNCTION trigger_create_normative();
 | 35 | `0035_request_expiry_changed.py` | Тип события `request_expiry_changed` в журнале |
 | 36 | `0036_user_logged_in.py` | Тип события `user_logged_in` в журнале |
 | 37 | `0037_client_groups.py` | `clients.is_group`, `clients.group_id`. Группа — карточка, у которой ИНН равен КССС |
+| 38 | `0038_production_lead_time.py` | `params.production_days_a/b/c`; таблица `movement_lines` |
+| 39 | `0039_shipment_lead_time.py` | `params.shipment_ideal_days`, `shipment_normal_days`, `shipment_breach_days`; `movement_lines.production_date` |
+| 40 | `0040_outbound_delivery.py` | `movement_lines.outbound_delivery` — «Исх. поставка» |
+| 41 | `0041_collection_lead_time.py` | `params.collection_ideal_days`, `collection_normal_days`, `collection_breach_days`; `movement_lines.collection_date` |
 
 Таблица `clients` в ER-диаграмме выше не повторяется. Поля, связи и правило группы — `docs/CLIENTS_SPEC.MD` §2. Слово «группа» там — несколько юрлиц на одной карточке. «Группа артикулов» на дашборде логиста — это `parent_code` / `children_code`, другая сущность.
 
@@ -1709,6 +1775,7 @@ GROUP BY warehouse_code, product_code;
 Элемент	Статус в MVP
 Таблица tariffs	❌ Удалена. Будет замена через API (не MVP)
 Таблица available_balances	✅ Два Excel: доступные остатки и перемещения (`full_stock`, `on_way`, `no_ready`, `ready`, `collected`, `plan`)
+Таблица movement_lines	✅ Живые строки последней загрузки «Перемещений»; возраст читается из `params`
 Таблица available_balances_history	✅ Дневной снимок при каждой загрузке остатков
 Таблица actual_shipments	✅ Фактическая реализация, Excel с предпросмотром
 Аналитика запасов	✅ Чтение normatives, available_balances_history и actual_shipments, без новой таблицы (LOG-054, чекбоксы LOG-061). Срез клиента — `GET /analytics/clients/{id}`, без остатков (LOG-071)
