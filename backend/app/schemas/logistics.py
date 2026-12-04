@@ -21,6 +21,18 @@ class GenerateOrdersBulkRequest(BaseModel):
     product_codes: list[int] | None = None
 
 
+class MovementHint(BaseModel):
+    stage: Literal["no_ready", "ready", "collected"]
+    trade_document: str | None = None
+    line_no: str | None = None
+    loading_point: str | None = None
+    required_date: date | None = None
+    quantity_kg: DecimalNumber
+    age_days: int | None = None
+    target_days: int | None = None
+    level: Literal["ok", "warning", "overdue", "unknown"] | None = None
+
+
 class DeficitItem(BaseModel):
     product_code: int
     product_name: str
@@ -49,6 +61,8 @@ class DeficitItem(BaseModel):
     hide_group_metrics: bool = False
     default_plant_code: int | None = None
     default_plant_name: str | None = None
+    movements: list[MovementHint] = Field(default_factory=list)
+    production_level: Literal["ok", "warning", "overdue"] | None = None
 
 
 class BalanceUploadError(BaseModel):

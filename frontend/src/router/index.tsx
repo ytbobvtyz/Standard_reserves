@@ -11,6 +11,7 @@ import { CreateRequestPage } from '../pages/CreateRequestPage'
 import { RequestDetailPage } from '../pages/RequestDetailPage'
 import { ApprovalsPage } from '../pages/ApprovalsPage'
 import { LogisticsDashboardPage } from '../pages/LogisticsDashboardPage'
+import { ProductionAgingPage } from '../pages/ProductionAgingPage'
 import { OneTimeRequestsPage } from '../pages/OneTimeRequestsPage'
 import { ActualShipmentsPage } from '../pages/ActualShipmentsPage'
 import { NormativesPage } from '../pages/NormativesPage'
@@ -54,6 +55,7 @@ export function AppRouter() {
               <Route path="/approvals/economy" element={<ApprovalsPage />} />
             </Route>
             <Route path="/logistics/dashboard" element={<LogisticsDashboardPage />} />
+            <Route path="/logistics/production-aging" element={<ProductionAgingPage />} />
             <Route path="/logistics/one-time" element={<OneTimeRequestsPage />} />
             <Route path="/actual-shipments" element={<ActualShipmentsPage />} />
             <Route path="/normatives" element={<NormativesPage />} />

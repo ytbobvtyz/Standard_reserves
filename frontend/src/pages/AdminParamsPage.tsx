@@ -23,6 +23,9 @@ interface ParamsForm {
   pallet_multiple: boolean
   coverage_high_months: number
   coverage_low_months: number
+  production_days_a: number
+  production_days_b: number
+  production_days_c: number
 }
 
 const COEFF_CONFIRM =
@@ -57,6 +60,9 @@ export function AdminParamsPage() {
         pallet_multiple: params.pallet_multiple,
         coverage_high_months: Number(params.coverage_high_months),
         coverage_low_months: Number(params.coverage_low_months),
+        production_days_a: Number(params.production_days_a),
+        production_days_b: Number(params.production_days_b),
+        production_days_c: Number(params.production_days_c),
       })
     } catch (err) {
       message.error(getApiErrorMessage(err, 'Не удалось загрузить параметры'))
@@ -174,6 +180,33 @@ export function AdminParamsPage() {
             ]}
           >
             <InputNumber min={0.1} max={36} step={0.1} precision={1} style={{ width: '100%' }} />
+          </Form.Item>
+          <Typography.Title level={5}>Срок производства</Typography.Title>
+          <Typography.Paragraph type="secondary">
+            Календарные дни от даты выдачи разнарядки, пока нет даты производства.
+            С 80% срока строка жёлтая, со следующего дня после нормы — красная.
+            Категория берётся с карточки продукта.
+          </Typography.Paragraph>
+          <Form.Item
+            name="production_days_a"
+            label="Категория A, дни"
+            rules={[{ required: true, message: 'Укажите срок' }]}
+          >
+            <InputNumber min={1} max={365} step={1} precision={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="production_days_b"
+            label="Категория B, дни"
+            rules={[{ required: true, message: 'Укажите срок' }]}
+          >
+            <InputNumber min={1} max={365} step={1} precision={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="production_days_c"
+            label="Категория C, дни"
+            rules={[{ required: true, message: 'Укажите срок' }]}
+          >
+            <InputNumber min={1} max={365} step={1} precision={0} style={{ width: '100%' }} />
           </Form.Item>
           <Typography.Paragraph type="secondary">
             Последнее изменение:{' '}

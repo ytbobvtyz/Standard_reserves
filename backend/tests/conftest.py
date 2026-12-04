@@ -583,6 +583,15 @@ async def db_ready() -> AsyncGenerator[None, None]:
                     ALTER TABLE params
                         ADD COLUMN IF NOT EXISTS coverage_low_months
                         NUMERIC(4,1) NOT NULL DEFAULT 4.0;
+                    ALTER TABLE params
+                        ADD COLUMN IF NOT EXISTS production_days_a
+                        INTEGER NOT NULL DEFAULT 10;
+                    ALTER TABLE params
+                        ADD COLUMN IF NOT EXISTS production_days_b
+                        INTEGER NOT NULL DEFAULT 20;
+                    ALTER TABLE params
+                        ADD COLUMN IF NOT EXISTS production_days_c
+                        INTEGER NOT NULL DEFAULT 60;
                 EXCEPTION
                     WHEN undefined_table THEN NULL;
                 END $$;
@@ -598,6 +607,9 @@ async def db_ready() -> AsyncGenerator[None, None]:
                         pallet_multiple = false,
                         coverage_high_months = 2.0,
                         coverage_low_months = 4.0,
+                        production_days_a = 10,
+                        production_days_b = 20,
+                        production_days_c = 60,
                         last_modified_by = NULL,
                         last_modified_at = NULL
                     WHERE id = 1;

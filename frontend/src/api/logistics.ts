@@ -14,6 +14,8 @@ import type {
   GenerateOrdersPayload,
   LogisticsDashboardData,
   LogisticsDashboardParams,
+  ProductionAgingData,
+  ProductionAgingParams,
   OneTimeInitiator,
   OneTimeListItem,
   OneTimeListParams,
@@ -22,6 +24,17 @@ import type {
 export const logisticsApi = {
   getDashboard: (params?: LogisticsDashboardParams) =>
     api.get<LogisticsDashboardData>('/logistics/normative/dashboard', { params }),
+
+  getProductionAging: (params?: ProductionAgingParams) =>
+    api.get<ApiSuccess<ProductionAgingData>>('/logistics/normative/production-aging', {
+      params,
+    }),
+
+  exportProductionAging: (params?: ProductionAgingParams) =>
+    api.get<Blob>('/logistics/normative/production-aging/export', {
+      params,
+      responseType: 'blob',
+    }),
 
   generateOrders: (warehouseCode: number, data?: GenerateOrdersPayload) =>
     api.post<ApiSuccess<GenerateOrdersData>>(

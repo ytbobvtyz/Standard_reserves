@@ -11,6 +11,9 @@ from app.models.user import User
 from app.schemas.params import (
     DEFAULT_COVERAGE_HIGH_MONTHS,
     DEFAULT_COVERAGE_LOW_MONTHS,
+    DEFAULT_PRODUCTION_DAYS_A,
+    DEFAULT_PRODUCTION_DAYS_B,
+    DEFAULT_PRODUCTION_DAYS_C,
     ParamsLastModifiedBy,
     ParamsResponse,
     ParamsUpdate,
@@ -28,6 +31,9 @@ def _defaults_row() -> Params:
         pallet_multiple=False,
         coverage_high_months=DEFAULT_COVERAGE_HIGH_MONTHS,
         coverage_low_months=DEFAULT_COVERAGE_LOW_MONTHS,
+        production_days_a=DEFAULT_PRODUCTION_DAYS_A,
+        production_days_b=DEFAULT_PRODUCTION_DAYS_B,
+        production_days_c=DEFAULT_PRODUCTION_DAYS_C,
     )
 
 
@@ -74,6 +80,9 @@ def to_response(row: Params) -> ParamsResponse:
         pallet_multiple=bool(row.pallet_multiple),
         coverage_high_months=row.coverage_high_months,
         coverage_low_months=row.coverage_low_months,
+        production_days_a=row.production_days_a,
+        production_days_b=row.production_days_b,
+        production_days_c=row.production_days_c,
         last_modified_by=(
             None if user is None else ParamsLastModifiedBy.model_validate(user)
         ),
@@ -111,6 +120,9 @@ async def update_params(
     row.pallet_multiple = body.pallet_multiple
     row.coverage_high_months = body.coverage_high_months
     row.coverage_low_months = body.coverage_low_months
+    row.production_days_a = body.production_days_a
+    row.production_days_b = body.production_days_b
+    row.production_days_c = body.production_days_c
     row.last_modified_by = user_id
     row.last_modified_at = datetime.now(UTC)
     row.updated_at = datetime.now(UTC)
@@ -124,6 +136,9 @@ async def update_params(
         pallet_multiple=bool(row.pallet_multiple),
         coverage_high_months=row.coverage_high_months,
         coverage_low_months=row.coverage_low_months,
+        production_days_a=row.production_days_a,
+        production_days_b=row.production_days_b,
+        production_days_c=row.production_days_c,
         last_modified_by=(
             None if user is None else ParamsLastModifiedBy.model_validate(user)
         ),

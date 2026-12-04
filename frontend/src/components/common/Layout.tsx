@@ -130,6 +130,11 @@ export function AppLayout() {
       label: 'Логистика',
     },
     {
+      key: '/logistics/production-aging',
+      icon: <CarOutlined />,
+      label: 'Сроки производства',
+    },
+    {
       key: '/logistics/one-time',
       icon: <CarOutlined />,
       label: 'Разовые перемещения',

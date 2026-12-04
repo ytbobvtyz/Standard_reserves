@@ -510,6 +510,20 @@ export interface DeficitItem {
   hide_group_metrics?: boolean
   default_plant_code?: number | null
   default_plant_name?: string | null
+  movements?: MovementHint[]
+  production_level?: 'ok' | 'warning' | 'overdue' | null
+}
+
+export interface MovementHint {
+  stage: 'no_ready' | 'ready' | 'collected'
+  trade_document?: string | null
+  line_no?: string | null
+  loading_point?: string | null
+  required_date?: string | null
+  quantity_kg: number
+  age_days?: number | null
+  target_days?: number | null
+  level?: 'ok' | 'warning' | 'overdue' | 'unknown' | null
 }
 
 export interface WarehouseDeficit {
@@ -988,6 +1002,9 @@ export interface SystemParams {
   pallet_multiple: boolean
   coverage_high_months: number
   coverage_low_months: number
+  production_days_a: number
+  production_days_b: number
+  production_days_c: number
   last_modified_by?: {
     id: string
     username: string
@@ -1004,6 +1021,9 @@ export interface SystemParamsUpdate {
   pallet_multiple: boolean
   coverage_high_months: number
   coverage_low_months: number
+  production_days_a: number
+  production_days_b: number
+  production_days_c: number
 }
 
 export type DashboardGroupBy = 'day' | 'week' | 'month'
@@ -1022,7 +1042,50 @@ export interface DashboardSummary {
   avg_remaining_days: number | null
   total_full_stock: number
   total_available: number
+  production_overdue_lines: number
+  production_overdue_tons: number
+  production_warning_lines: number
+  production_warning_tons: number
   unit: DashboardMassUnit
+}
+
+export type ProductionAgingLevel = 'ok' | 'warning' | 'overdue' | 'unknown'
+export type ProductionAgingFilter = 'all' | 'overdue' | 'warning' | 'attention'
+
+export interface ProductionAgingItem {
+  trade_document: string | null
+  line_no: string | null
+  loading_point: string | null
+  warehouse_code: number
+  warehouse_name: string
+  product_code: number
+  product_name: string
+  category: string
+  required_date: string | null
+  age_days: number | null
+  target_days: number
+  level: ProductionAgingLevel
+  quantity_kg: number
+}
+
+export interface ProductionAgingSummary {
+  overdue_lines: number
+  overdue_tons: number
+  warning_lines: number
+  warning_tons: number
+}
+
+export interface ProductionAgingData {
+  summary: ProductionAgingSummary
+  loading_points: string[]
+  items: ProductionAgingItem[]
+}
+
+export interface ProductionAgingParams {
+  warehouse_code?: number
+  category?: 'A' | 'B' | 'C'
+  loading_point?: string
+  level?: ProductionAgingFilter
 }
 
 export interface DashboardTrendPoint {

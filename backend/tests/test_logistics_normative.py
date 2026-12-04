@@ -12,6 +12,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.available_balance import AvailableBalance
 from app.models.available_balance_history import AvailableBalanceHistory
 from app.models.client import SYSTEM_CLIENT_ID
+from app.models.movement_line import MovementLine
 from app.models.normative import Normative
 from app.models.object import Object
 from app.models.product import Product
@@ -321,6 +322,9 @@ async def test_dashboard_requirement_recalculates_after_coeff_change(
             "pallet_multiple": False,
             "coverage_high_months": 2,
             "coverage_low_months": 4,
+            "production_days_a": 10,
+            "production_days_b": 20,
+            "production_days_c": 60,
         },
     )
     assert updated.status_code == 200, updated.text
@@ -1869,3 +1873,125 @@ async def test_balance_history_filters_for_any_role(
     )
     assert invalid.status_code == 400
     assert invalid.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+async def test_upload_stores_movement_lines_and_aging(
+    client: AsyncClient,
+    logistics_user: AuthUser,
+    logistics_catalog: dict,
+) -> None:
+    token = await login_token(client, logistics_user)
+    warehouse = logistics_catalog["warehouse_code"]
+    today = date.today()
+    headers = MOVING_HEADERS + [
+        "ТоргДокумент",
+        "Поз. разнарядки",
+        "Пункт отгрузки",
+        "Треб. дата поставки",
+    ]
+
+    def moving(
+        *,
+        document: str,
+        opened: float = 10,
+        status: str | None = None,
+        net: float = 0,
+        transport: str | None = None,
+        required: date | None = None,
+        line_no: str = "10",
+    ) -> dict:
+        row = _moving_row(
+            product_code=TEST_PRODUCT_DEFICIT,
+            warehouse="F005",
+            opened=opened,
+            net=net,
+            status=status,
+            transport=transport,
+            unit="КГ",
+        )
+        row["ТоргДокумент"] = document
+        row["Поз. разнарядки"] = line_no
+        row["Пункт отгрузки"] = "2422"
+        row["Треб. дата поставки"] = required
+        return row
+
+    moving_rows = [
+        moving(document="OVERDUE", required=today - timedelta(days=15)),
+        moving(document="WARN", required=today - timedelta(days=8)),
+        moving(document="OK", required=today - timedelta(days=1)),
+        moving(document="FUTURE", required=today + timedelta(days=2)),
+        moving(document="NODATE", required=None),
+        moving(document="READY", opened=0, status="A", net=5, required=today),
+        moving(
+            document="CLOSED",
+            status="C",
+            opened=0,
+            net=9,
+            required=today - timedelta(days=40),
+        ),
+    ]
+    response = await client.post(
+        "/api/v1/logistics/normative/upload",
+        headers=auth_header(token),
+        files=_upload_files(
+            [
+                _available_row(
+                    product_code=TEST_PRODUCT_DEFICIT,
+                    warehouse="F005",
+                    available=1,
+                )
+            ],
+            moving_content=_sheet(headers, moving_rows),
+        ),
+    )
+    assert response.status_code == 200, response.text
+
+    async with AsyncSessionLocal() as session:
+        stored = (
+            await session.execute(
+                select(MovementLine.trade_document, MovementLine.stage)
+            )
+        ).all()
+    documents = {row.trade_document: row.stage for row in stored}
+    assert documents["OVERDUE"] == "no_ready"
+    assert documents["READY"] == "ready"
+    assert "CLOSED" not in documents
+
+    aging = await client.get(
+        "/api/v1/logistics/normative/production-aging",
+        params={"warehouse_code": warehouse, "level": "attention"},
+        headers=auth_header(token),
+    )
+    assert aging.status_code == 200, aging.text
+    payload = aging.json()["data"]
+    assert payload["summary"]["overdue_lines"] == 1
+    assert payload["summary"]["overdue_tons"] == 0.01
+    assert payload["summary"]["warning_lines"] == 1
+    assert [item["trade_document"] for item in payload["items"]] == ["OVERDUE", "WARN"]
+    assert payload["items"][0]["age_days"] == 15
+    assert payload["items"][0]["level"] == "overdue"
+    assert payload["items"][0]["target_days"] == 10
+    assert payload["loading_points"] == ["2422"]
+
+    dashboard = await client.get(
+        "/api/v1/logistics/normative/dashboard",
+        params={"warehouse_code": warehouse, "unit": "т"},
+        headers=auth_header(token),
+    )
+    assert dashboard.status_code == 200, dashboard.text
+    item = _item(_warehouse(dashboard.json()["data"], warehouse), TEST_PRODUCT_DEFICIT)
+    assert item["production_level"] == "overdue"
+    numbers = {line["trade_document"] for line in item["movements"]}
+    assert "OVERDUE" in numbers
+    assert "READY" in numbers
+    assert "CLOSED" not in numbers
+    assert item["on_way"] == 0
+
+    summary = await client.get(
+        "/api/v1/dashboard/summary",
+        params={"warehouse_code": warehouse},
+        headers=auth_header(token),
+    )
+    assert summary.status_code == 200, summary.text
+    assert summary.json()["data"]["production_overdue_lines"] == 1
+    assert summary.json()["data"]["production_warning_lines"] == 1

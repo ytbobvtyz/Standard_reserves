@@ -247,6 +247,8 @@ async def test_group_slice_includes_member_shipments_and_sibling_normative(
     code = 7705000000 + int(suffix[:4], 16) % 1000
     product_code = catalog["product_code"]
     previous_point: str | None = None
+    occupant_id: int | None = None
+    occupant_point: str | None = None
     pinned = False
     try:
         async with AsyncSessionLocal() as session:
@@ -262,6 +264,8 @@ async def test_group_slice_includes_member_shipments_and_sibling_normative(
                 )
             )
             if occupant is not None:
+                occupant_id = occupant.code
+                occupant_point = occupant.loading_point
                 occupant.loading_point = None
             previous_point = warehouse.loading_point
             warehouse.loading_point = point
@@ -375,4 +379,8 @@ async def test_group_slice_includes_member_shipments_and_sibling_normative(
                 warehouse = await session.get(Object, catalog["warehouse_code"])
                 if warehouse is not None:
                     warehouse.loading_point = previous_point
+            if occupant_id is not None:
+                occupant = await session.get(Object, occupant_id)
+                if occupant is not None:
+                    occupant.loading_point = occupant_point
             await session.commit()

@@ -43,6 +43,7 @@ import { downloadBlob, filenameFromContentDisposition } from '../utils/download'
 import { formatShortName } from '../utils/format'
 import { categoryFactor, formatFactor, type CoefficientParams } from '../utils/requirement'
 import { todayStamp } from '../utils/b2b'
+import { movementHintText } from '../utils/movementHint'
 
 function formatQty(value: number, unit: Unit): string {
   return new Intl.NumberFormat('ru-RU', {
@@ -152,12 +153,39 @@ function movementColumn(
     onHeaderCell: () => ({
       className: `${edgeClass} logistics-movement-header`,
     }),
-    onCell: () => ({ className: edgeClass }),
+    onCell: (record) => {
+      const names = [edgeClass]
+      if (dataIndex === 'no_ready' && record.production_level === 'overdue') {
+        names.push('logistics-production-overdue')
+      }
+      if (dataIndex === 'no_ready' && record.production_level === 'warning') {
+        names.push('logistics-production-warning')
+      }
+      return { className: names.join(' ') }
+    },
     sorter: () => 0,
     sortOrder: sort?.column === dataIndex ? sort.order : null,
-    render: (value: number | null | undefined) => (
-      <QuantityCell value={value ?? 0} unit={unit} />
-    ),
+    render: (value: number | null | undefined, record) => {
+      const cell = <QuantityCell value={value ?? 0} unit={unit} />
+      if (dataIndex === 'on_way') {
+        return cell
+      }
+      const lines = (record.movements ?? []).filter((line) => line.stage === dataIndex)
+      if (lines.length === 0) {
+        return cell
+      }
+      return (
+        <Tooltip
+          title={
+            <span style={{ whiteSpace: 'pre-line' }}>
+              {movementHintText(lines, unit, record.weight_kg ?? 0)}
+            </span>
+          }
+        >
+          {cell}
+        </Tooltip>
+      )
+    },
   }
 }
 

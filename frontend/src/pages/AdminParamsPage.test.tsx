@@ -12,6 +12,9 @@ const params: SystemParams = {
   pallet_multiple: false,
   coverage_high_months: 2,
   coverage_low_months: 4,
+  production_days_a: 10,
+  production_days_b: 20,
+  production_days_c: 60,
   last_modified_by: {
     id: '44444444-4444-4444-4444-444444444444',
     username: 'logistics',
@@ -58,6 +61,9 @@ describe('AdminParamsPage', () => {
     expect(screen.getByText('Запросы кратно паллетной норме')).toBeTruthy()
     expect(screen.getByText('Высокая оборачиваемость, до (мес.)')).toBeTruthy()
     expect(screen.getByText('Требует разбора, свыше (мес.)')).toBeTruthy()
+    expect(screen.getByText('Срок производства')).toBeTruthy()
+    expect(screen.getByText('Категория A, дни')).toBeTruthy()
+    expect(screen.getByText('Категория C, дни')).toBeTruthy()
     expect(screen.getByText(/logistics/)).toBeTruthy()
     expect(getParams).toHaveBeenCalled()
   })

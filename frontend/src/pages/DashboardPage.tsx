@@ -34,6 +34,7 @@ import type {
 } from '../api/types'
 import { CompanyStockRow } from '../components/dashboard/CompanyStockRow'
 import { NorthStarRow } from '../components/dashboard/NorthStarRow'
+import { ProductionAgingCard } from '../components/dashboard/ProductionAgingCard'
 import { NormativeTrendChart } from '../components/dashboard/NormativeTrendChart'
 import { WarehouseCoverageChart } from '../components/dashboard/WarehouseCoverageChart'
 import { ExceptionsTable } from '../components/dashboard/ExceptionsTable'
@@ -238,6 +239,13 @@ export function DashboardPage() {
             coverageAvailableOnly={summary?.coverage_available_only ?? 0}
             expiring30dQuantity={summary?.expiring_30d_quantity ?? 0}
             unit={massUnit}
+          />
+          <ProductionAgingCard
+            overdueLines={summary?.production_overdue_lines ?? 0}
+            overdueTons={summary?.production_overdue_tons ?? 0}
+            warningLines={summary?.production_warning_lines ?? 0}
+            warningTons={summary?.production_warning_tons ?? 0}
+            warehouseCode={warehouseCode}
           />
 
           <Card

@@ -5,19 +5,21 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
 from typing import Any, Literal
 from uuid import UUID
 
 from openpyxl import load_workbook
+from openpyxl.utils.datetime import from_excel
 from sqlalchemy import delete, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import APIError
 from app.models.available_balance import AvailableBalance
 from app.models.available_balance_history import AvailableBalanceHistory
+from app.models.movement_line import MovementLine
 from app.models.object import Object
 from app.models.product import Product
 from app.models.sync_metadata import SyncMetadata
@@ -61,6 +63,12 @@ MOVING_COLUMNS = (
     "Стат. движ.мат.",
     "Транспортный заказ",
     "ПродажнЕдиница",
+)
+OPTIONAL_MOVING_COLUMNS = (
+    "ТоргДокумент",
+    "Поз. разнарядки",
+    "Пункт отгрузки",
+    "Треб. дата поставки",
 )
 
 KG_UNITS = {"КГ", "KG"}
@@ -109,6 +117,22 @@ class _MovingRow:
     sales_unit: str | None
     transport_filled: bool
     warehouse_code: int | None = None
+    trade_document: str | None = None
+    line_no: str | None = None
+    loading_point: str | None = None
+    required_date: date | None = None
+
+
+@dataclass
+class MovementDraft:
+    warehouse_code: int
+    product_code: int
+    stage: str
+    trade_document: str | None
+    line_no: str | None
+    loading_point: str | None
+    required_date: date | None
+    quantity_kg: Decimal
 
 
 @dataclass
@@ -120,6 +144,7 @@ class _Prepared:
     errors: list[BalanceUploadError] = field(default_factory=list)
     warnings: list[BalanceUploadError] = field(default_factory=list)
     lines: dict[tuple[int, int], StockLine] = field(default_factory=dict)
+    movements: list[MovementDraft] = field(default_factory=list)
     replace_warehouses: set[int] = field(default_factory=set)
 
     @property
@@ -219,6 +244,49 @@ def _movement_status(value: Any) -> str | None:
     if _is_blank(value):
         return None
     return str(value).strip().upper().replace("А", "A")
+
+
+def _cell_text(value: Any) -> str | None:
+    if _is_blank(value):
+        return None
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, Decimal):
+        text = format(value, "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return text or None
+    text = str(value).strip()
+    return text or None
+
+
+def _optional_date(value: Any, title: str) -> date | None:
+    if _is_blank(value):
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        number = float(value)
+        if 20_000 <= number <= 80_000:
+            converted = from_excel(number)
+            if isinstance(converted, datetime):
+                return converted.date()
+            if isinstance(converted, date):
+                return converted
+        raise ValueError(f"«{title}» должна быть датой")
+    text = str(value).strip()
+    for fmt in ("%d.%m.%Y", "%Y-%m-%d", "%d.%m.%Y %H:%M:%S"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(f"«{title}» должна быть датой")
 
 
 def _to_kg(
@@ -358,6 +426,12 @@ def _parse_moving(
             sales_unit = None
             if status is None:
                 sales_unit = _sales_unit(_value(row, headers, "ПродажнЕдиница"))
+            required_date = None
+            if "Треб. дата поставки" in headers:
+                required_date = _optional_date(
+                    _value(row, headers, "Треб. дата поставки"),
+                    "Треб. дата поставки",
+                )
             parsed.append(
                 _MovingRow(
                     excel_row=excel_row,
@@ -381,6 +455,10 @@ def _parse_moving(
                     transport_filled=not _is_blank(
                         _value(row, headers, "Транспортный заказ")
                     ),
+                    trade_document=_cell_text(_value(row, headers, "ТоргДокумент")),
+                    line_no=_cell_text(_value(row, headers, "Поз. разнарядки")),
+                    loading_point=_cell_text(_value(row, headers, "Пункт отгрузки")),
+                    required_date=required_date,
                 )
             )
         except ValueError as exc:
@@ -496,6 +574,9 @@ async def _prepare(
     errors = _column_errors(
         "available", available_headers, available_dups, AVAILABLE_COLUMNS
     ) + _column_errors("moving", moving_headers, moving_dups, MOVING_COLUMNS)
+    for name in OPTIONAL_MOVING_COLUMNS:
+        if name in moving_dups:
+            errors.append(_error("moving", 1, f"Колонка «{name}» повторяется"))
     warnings: list[BalanceUploadError] = []
 
     available_rows: list[_AvailableRow] = []
@@ -573,6 +654,7 @@ async def _prepare(
             "collected": Decimal("0.00"),
         }
     )
+    movements: list[MovementDraft] = []
     for row in moving_rows:
         if row.product_code not in products:
             warnings.append(
@@ -601,6 +683,8 @@ async def _prepare(
                 on_way=Decimal("0.00"),
             )
         try:
+            stage: str | None = None
+            quantity = Decimal("0")
             if row.status is None:
                 if row.opened == 0:
                     addition = Decimal("0.00")
@@ -612,10 +696,32 @@ async def _prepare(
                         row.product_code,
                     )
                 buckets[key]["no_ready"] += addition
+                if addition > 0:
+                    stage = "no_ready"
+                    quantity = addition
             elif row.status == "A" and not row.transport_filled:
                 buckets[key]["ready"] += row.net_weight
+                if row.net_weight > 0:
+                    stage = "ready"
+                    quantity = row.net_weight
             elif row.status == "A" and row.transport_filled:
                 buckets[key]["collected"] += row.net_weight
+                if row.net_weight > 0:
+                    stage = "collected"
+                    quantity = row.net_weight
+            if stage is not None and quantity > 0:
+                movements.append(
+                    MovementDraft(
+                        warehouse_code=warehouse.code,
+                        product_code=row.product_code,
+                        stage=stage,
+                        trade_document=row.trade_document,
+                        line_no=row.line_no,
+                        loading_point=row.loading_point,
+                        required_date=row.required_date,
+                        quantity_kg=_quantize(quantity),
+                    )
+                )
         except ValueError as exc:
             errors.append(_error("moving", row.excel_row, str(exc)))
 
@@ -635,6 +741,7 @@ async def _prepare(
         errors=errors,
         warnings=warnings,
         lines=lines,
+        movements=movements,
         replace_warehouses=replace_warehouses,
     )
 
@@ -791,6 +898,21 @@ async def upload_balances(
             updated += 1
         else:
             created += 1
+
+    await db.execute(delete(MovementLine))
+    for draft in prepared.movements:
+        db.add(
+            MovementLine(
+                warehouse_code=draft.warehouse_code,
+                product_code=draft.product_code,
+                stage=draft.stage,
+                trade_document=draft.trade_document,
+                line_no=draft.line_no,
+                loading_point=draft.loading_point,
+                required_date=draft.required_date,
+                quantity_kg=draft.quantity_kg,
+            )
+        )
 
     await _touch_sync_metadata(db, user_id=user_id, synced_at=now)
     record_activity(

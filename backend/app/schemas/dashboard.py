@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -23,6 +24,10 @@ class DashboardNorthStar(BaseModel):
     avg_remaining_days: DecimalNumber | None = None
     total_full_stock: DecimalNumber
     total_available: DecimalNumber
+    production_overdue_lines: int = 0
+    production_overdue_tons: DecimalNumber = Decimal("0")
+    production_warning_lines: int = 0
+    production_warning_tons: DecimalNumber = Decimal("0")
     unit: MassUnit = "т"
 
 

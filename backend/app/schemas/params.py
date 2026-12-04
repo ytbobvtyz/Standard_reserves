@@ -14,6 +14,11 @@ COVERAGE_MIN = Decimal("0.1")
 COVERAGE_MAX = Decimal("36")
 DEFAULT_COVERAGE_HIGH_MONTHS = Decimal("2.0")
 DEFAULT_COVERAGE_LOW_MONTHS = Decimal("4.0")
+DEFAULT_PRODUCTION_DAYS_A = 10
+DEFAULT_PRODUCTION_DAYS_B = 20
+DEFAULT_PRODUCTION_DAYS_C = 60
+PRODUCTION_DAYS_MIN = 1
+PRODUCTION_DAYS_MAX = 365
 
 
 def validate_coefficient(value: Decimal) -> Decimal:
@@ -52,6 +57,9 @@ class ParamsResponse(BaseModel):
     pallet_multiple: bool
     coverage_high_months: DecimalNumber
     coverage_low_months: DecimalNumber
+    production_days_a: int
+    production_days_b: int
+    production_days_c: int
     last_modified_by: ParamsLastModifiedBy | None = None
     last_modified_at: datetime | None = None
 
@@ -64,6 +72,9 @@ class ParamsUpdate(BaseModel):
     pallet_multiple: bool
     coverage_high_months: Decimal = Field(...)
     coverage_low_months: Decimal = Field(...)
+    production_days_a: int = Field(..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX)
+    production_days_b: int = Field(..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX)
+    production_days_c: int = Field(..., ge=PRODUCTION_DAYS_MIN, le=PRODUCTION_DAYS_MAX)
 
     @field_validator("category_a", "category_b", "category_c", "remote_warehouse")
     @classmethod
@@ -74,6 +85,13 @@ class ParamsUpdate(BaseModel):
     @classmethod
     def check_coverage(cls, value: Decimal) -> Decimal:
         return validate_coverage_months(value)
+
+    @field_validator("production_days_a", "production_days_b", "production_days_c")
+    @classmethod
+    def check_production_days(cls, value: int) -> int:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("Срок производства — целое число дней от 1 до 365")
+        return value
 
     @model_validator(mode="after")
     def coverage_bounds(self) -> "ParamsUpdate":

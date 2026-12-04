@@ -53,6 +53,18 @@ class Params(Base):
             "AND coverage_low_months <= 36",
             name="ck_params_coverage_low",
         ),
+        CheckConstraint(
+            "production_days_a BETWEEN 1 AND 365",
+            name="ck_params_production_days_a",
+        ),
+        CheckConstraint(
+            "production_days_b BETWEEN 1 AND 365",
+            name="ck_params_production_days_b",
+        ),
+        CheckConstraint(
+            "production_days_c BETWEEN 1 AND 365",
+            name="ck_params_production_days_c",
+        ),
         Index("idx_params_last_modified_by", "last_modified_by"),
     )
 
@@ -96,6 +108,21 @@ class Params(Base):
         Numeric(4, 1),
         nullable=False,
         server_default=text("4.0"),
+    )
+    production_days_a: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("10"),
+    )
+    production_days_b: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("20"),
+    )
+    production_days_c: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("60"),
     )
     last_modified_by: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),

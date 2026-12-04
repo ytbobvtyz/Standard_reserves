@@ -804,7 +804,11 @@ async def get_dashboard(
         client_id=client_id,
         scope_to_normative_keys=client_id is not None,
     )
-    return build_dashboard(rows)
+    response = build_dashboard(rows)
+    from app.services.production_aging import attach_movements
+
+    await attach_movements(db, response)
+    return response
 
 
 def _orders_payload(orders: list[PlantOrder]) -> GenerateOrdersData:

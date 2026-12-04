@@ -41,6 +41,7 @@ from app.services.logistics_normative import (
     to_pieces,
 )
 from app.services.normative_dates import commercial_active_on
+from app.services.production_aging import apply_summary
 
 ZERO = Decimal("0")
 HUNDRED = Decimal("100")
@@ -450,7 +451,7 @@ async def get_summary(
         date_from=date_from,
         date_to=date_to,
     )
-    return DashboardNorthStar(
+    summary = DashboardNorthStar(
         active_count=active_count,
         active_quantity=active_quantity,
         deficit_quantity=deficit_quantity,
@@ -464,6 +465,7 @@ async def get_summary(
         total_available=total_available,
         unit=unit,
     )
+    return await apply_summary(db, summary, warehouse_code=warehouse_code)
 
 
 async def get_normative_trend(

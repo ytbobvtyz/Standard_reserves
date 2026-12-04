@@ -101,6 +101,10 @@ const summary: DashboardSummary = {
   avg_remaining_days: 45,
   total_full_stock: 1234.568,
   total_available: 987.654,
+  production_overdue_lines: 4,
+  production_overdue_tons: 3.5,
+  production_warning_lines: 2,
+  production_warning_tons: 0.4,
   unit: 'т',
 }
 
@@ -285,6 +289,8 @@ describe('DashboardPage', () => {
     expect(screen.getByText('0,250')).toBeTruthy()
     expect(screen.getByText('Покрытие с учётом перемещений')).toBeTruthy()
     expect(screen.getByText('Покрытие доступным стоком')).toBeTruthy()
+    expect(screen.getByText('Дольше срока производства')).toBeTruthy()
+    expect(screen.getByText('3,500')).toBeTruthy()
     expect(screen.queryByText('Средний срок')).toBeNull()
     expect(getDepartments).toHaveBeenCalledWith({ has_normatives: true })
     expect(screen.getByText('Динамика нормативов')).toBeTruthy()

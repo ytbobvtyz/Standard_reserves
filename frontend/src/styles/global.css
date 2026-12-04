@@ -139,6 +139,16 @@ body {
   box-shadow: inset 1.5px 0 0 #595959, inset -1.5px 0 0 #595959;
 }
 
+.logistics-deficit-table td.logistics-production-warning,
+.logistics-deficit-table .ant-table-tbody > tr:hover > td.logistics-production-warning {
+  background: #fffbe6;
+}
+
+.logistics-deficit-table td.logistics-production-overdue,
+.logistics-deficit-table .ant-table-tbody > tr:hover > td.logistics-production-overdue {
+  background: #fff1f0;
+}
+
 .logistics-deficit-table .ant-table,
 .logistics-deficit-table .ant-table-container,
 .logistics-deficit-table .ant-table-content {

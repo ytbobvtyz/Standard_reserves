@@ -22,7 +22,8 @@ from app.schemas.logistics import (
     GenerateOrdersData,
     GenerateOrdersRequest,
 )
-from app.services import b2b_export, balance_excel
+from app.schemas.production_aging import ProductionAgingData
+from app.services import b2b_export, balance_excel, production_aging
 from app.services import logistics_normative as service
 from app.services.activity import commit_activity
 
@@ -60,6 +61,54 @@ async def get_dashboard(
         filter_mode=filter_mode,
         unit=unit,
         client_id=client_id,
+    )
+
+
+@router.get(
+    "/production-aging",
+    response_model=SuccessResponse[ProductionAgingData],
+)
+async def get_production_aging(
+    warehouse_code: int | None = Query(default=None),
+    category: Literal["A", "B", "C"] | None = Query(default=None),
+    loading_point: str | None = Query(default=None),
+    level: Literal["all", "overdue", "warning", "attention"] = Query(default="all"),
+    _current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> SuccessResponse[ProductionAgingData]:
+    data = await production_aging.list_production_aging(
+        db,
+        warehouse_code=warehouse_code,
+        category=category,
+        loading_point=loading_point,
+        level=level,
+    )
+    return SuccessResponse(data=data)
+
+
+@router.get("/production-aging/export")
+async def export_production_aging(
+    warehouse_code: int | None = Query(default=None),
+    category: Literal["A", "B", "C"] | None = Query(default=None),
+    loading_point: str | None = Query(default=None),
+    level: Literal["all", "overdue", "warning", "attention"] = Query(default="all"),
+    _current_user: User = Depends(LOGISTICS_ONLY),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    data = await production_aging.list_production_aging(
+        db,
+        warehouse_code=warehouse_code,
+        category=category,
+        loading_point=loading_point,
+        level=level,
+    )
+    content = production_aging.export_production_aging(data)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": 'attachment; filename="production-aging.xlsx"'
+        },
     )
 
 
