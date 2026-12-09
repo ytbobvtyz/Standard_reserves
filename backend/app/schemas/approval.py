@@ -52,6 +52,8 @@ class ApprovalPendingItem(BaseModel):
     quantity_approved: DecimalNumber | None = None
     rejected: bool = False
     unit: str
+    pallet_qty: int | None = None
+    weight_kg: DecimalNumber = Decimal("0")
     category: str
     category_factor: DecimalNumber
     long_distance: bool = False

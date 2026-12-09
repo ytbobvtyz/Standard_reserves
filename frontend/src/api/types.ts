@@ -293,6 +293,8 @@ export interface ApprovalPendingItem {
   quantity_approved: number | null
   rejected?: boolean
   unit: Unit
+  pallet_qty?: number | null
+  weight_kg?: number | null
   category?: string
   category_factor?: number
   long_distance?: boolean

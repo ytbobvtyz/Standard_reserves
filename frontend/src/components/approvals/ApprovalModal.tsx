@@ -25,6 +25,7 @@ import {
   maxExpiryDate,
   minExpiryDate,
 } from '../../utils/expiryDate'
+import { formatRequestPallets } from '../../utils/pallet'
 import { formatQuantity } from '../../utils/quantity'
 import {
   DEFAULT_COVERAGE_THRESHOLDS,
@@ -51,12 +52,23 @@ function clientMonthlySales(record: EditableItem): number | null {
   return groupSales(record.avg_sales_client_total, record.coverage?.monthly_sales)
 }
 
+function warehouseMonthlySales(record: EditableItem): number | null {
+  return groupSales(
+    record.avg_sales_product_warehouse_total,
+    record.coverage?.warehouse_monthly_sales,
+  )
+}
+
 function showsCurrentNormative(request: ApprovalPendingRequest): boolean {
   return request.request_type === 'normative' && !request.auto_complete_previous
 }
 
 function hasRelatedClientSales(record: EditableItem): boolean {
   return (record.avg_sales_client_related ?? 0) > 0
+}
+
+function hasRelatedWarehouseSales(record: EditableItem): boolean {
+  return (record.avg_sales_product_warehouse_related ?? 0) > 0
 }
 
 interface EditableItem extends ApprovalPendingItem {
@@ -273,6 +285,7 @@ export function ApprovalModal({
 
   return (
     <Modal
+      className="approval-modal"
       title={
         request
           ? `Согласование запроса №${request.id.slice(0, 8)}`
@@ -280,7 +293,14 @@ export function ApprovalModal({
       }
       open={Boolean(request)}
       onCancel={onCancel}
-      width="min(1000px, calc(100vw - 48px))"
+      width="min(1280px, calc(100vw - 32px))"
+      style={{ top: 12, paddingBottom: 12 }}
+      styles={{
+        body: {
+          maxHeight: 'calc(100vh - 168px)',
+          overflowY: 'auto',
+        },
+      }}
       footer={
         <Space>
           <Button danger loading={submitting} onClick={() => void submitAction('reject')}>
@@ -366,14 +386,14 @@ export function ApprovalModal({
             scroll={{ x: 'max-content' }}
             dataSource={orderedItems}
             columns={[
-              { title: 'Артикул', dataIndex: 'product_code', width: 72 },
+              { title: 'Артикул', dataIndex: 'product_code', width: 64 },
               { title: 'Название', dataIndex: 'product_name', ellipsis: true },
-              { title: 'Склад', dataIndex: 'warehouse_name', width: 96, ellipsis: true },
-              { title: 'Запрос', dataIndex: 'quantity_requested', width: 68 },
+              { title: 'Склад', dataIndex: 'warehouse_name', width: 88, ellipsis: true },
+              { title: 'Запрос', dataIndex: 'quantity_requested', width: 64 },
               {
                 title: 'Кол-во',
                 dataIndex: 'quantity_approved_input',
-                width: 92,
+                width: 84,
                 render: (_value, record) => (
                   <InputNumber
                     size="small"
@@ -399,11 +419,22 @@ export function ApprovalModal({
                 ),
               },
               { title: 'Ед', dataIndex: 'unit', width: 36 },
+              {
+                title: 'Кол-во паллет',
+                width: 88,
+                render: (_: unknown, record: EditableItem) =>
+                  formatRequestPallets(
+                    record.quantity_approved_input,
+                    record.pallet_qty,
+                    record.unit,
+                    record.weight_kg,
+                  ),
+              },
               ...(isNormative
                 ? [
                     {
                       title: 'Кат.',
-                      width: 52,
+                      width: 44,
                       render: (_: unknown, record: EditableItem) => (
                         <Tooltip title={categoryLabel(record.category)}>
                           <span>{record.category?.trim() || '—'}</span>
@@ -413,8 +444,8 @@ export function ApprovalModal({
                   ]
                 : []),
               {
-                title: 'Реализация',
-                width: 96,
+                title: 'Реализация клиенту',
+                width: 112,
                 onCell: (record: EditableItem) =>
                   hasRelatedClientSales(record)
                     ? { className: 'approval-related-sales' }
@@ -438,8 +469,33 @@ export function ApprovalModal({
                 ),
               },
               {
-                title: 'Текущий НЗ',
+                title: 'Реализация всего',
                 width: 108,
+                onCell: (record: EditableItem) =>
+                  hasRelatedWarehouseSales(record)
+                    ? { className: 'approval-related-sales' }
+                    : {},
+                render: (_: unknown, record: EditableItem) => (
+                  <Tooltip
+                    title={
+                      <span style={{ whiteSpace: 'pre-line' }}>
+                        {relatedProductsTooltip(
+                          record.related_products,
+                          'avg_sales_warehouse',
+                          record.unit,
+                        )}
+                      </span>
+                    }
+                  >
+                    <span className="approval-sales-value">
+                      {formatQuantity(warehouseMonthlySales(record), record.unit)}
+                    </span>
+                  </Tooltip>
+                ),
+              },
+              {
+                title: 'Текущий НЗ',
+                width: 96,
                 render: (_: unknown, record: EditableItem) =>
                   request && showsCurrentNormative(request)
                     ? formatQuantity(record.coverage?.existing_nz, record.unit)
@@ -447,7 +503,7 @@ export function ApprovalModal({
               },
               {
                 title: 'Покрытие',
-                width: 108,
+                width: 96,
                 render: (_: unknown, record: EditableItem) => {
                   if (!request) {
                     return null
@@ -557,7 +613,7 @@ export function ApprovalModal({
             ]}
           />
           <Input.TextArea
-            rows={3}
+            rows={2}
             placeholder="Комментарий"
             value={comment}
             onChange={(event) => setComment(event.target.value)}

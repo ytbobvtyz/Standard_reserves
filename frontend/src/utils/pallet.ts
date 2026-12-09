@@ -31,3 +31,35 @@ function fromPieces(pieces: number, unit: PalletUnit, weightKg?: number | null):
   }
   return Number(((pieces * weightKg) / KG_IN_TON).toFixed(6))
 }
+
+/** Share of a pallet for the requested quantity, rounded to 2 decimal places. */
+export function requestPallets(
+  quantity: number,
+  palletQty?: number | null,
+  unit: PalletUnit | string = 'шт',
+  weightKg?: number | null,
+): number | null {
+  const qty = Number(quantity)
+  if (!Number.isFinite(qty) || qty < 0 || palletQty == null || palletQty < 1) {
+    return null
+  }
+  const palletUnit: PalletUnit = unit === 'т' ? 'т' : 'шт'
+  if (palletUnit === 'т' && (weightKg == null || weightKg <= 0)) {
+    return null
+  }
+  const pieces = toPieces(qty, palletUnit, weightKg)
+  return Math.round((pieces / palletQty) * 100) / 100
+}
+
+export function formatRequestPallets(
+  quantity: number,
+  palletQty?: number | null,
+  unit: PalletUnit | string = 'шт',
+  weightKg?: number | null,
+): string {
+  const pallets = requestPallets(quantity, palletQty, unit, weightKg)
+  if (pallets == null) {
+    return '—'
+  }
+  return pallets.toFixed(2)
+}

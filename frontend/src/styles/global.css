@@ -152,6 +152,16 @@ body {
   table-layout: fixed !important;
 }
 
+.approval-modal-table .ant-table-thead > tr > th {
+  white-space: normal;
+  line-height: 1.2;
+}
+
+.approval-modal-table .ant-table-thead > tr > th,
+.approval-modal-table .ant-table-tbody > tr > td {
+  padding: 4px 6px !important;
+}
+
 .approval-modal-table td.approval-related-sales {
   background: #fff1b8 !important;
   cursor: help;
@@ -164,8 +174,8 @@ body {
 
 .approval-modal-table td.approval-related-sales .approval-sales-value {
   display: block;
-  margin: -8px;
-  padding: 8px;
+  margin: -4px -6px;
+  padding: 4px 6px;
 }
 
 .logistics-deficit-table td.logistics-plant-cell {

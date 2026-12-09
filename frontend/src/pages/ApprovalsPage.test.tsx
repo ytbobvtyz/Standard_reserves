@@ -24,6 +24,8 @@ const pendingRequest: ApprovalPendingRequest = {
       quantity_requested: 1000,
       quantity_approved: null,
       unit: 'шт',
+      pallet_qty: 48,
+      weight_kg: 0.25,
       coverage: {
         existing_nz: 500,
         monthly_sales: 100,
@@ -156,9 +158,15 @@ describe('ApprovalsPage', () => {
     expect(screen.getAllByText('Кат.').length).toBeGreaterThan(0)
     expect(screen.queryByText('Удал.')).toBeNull()
     expect(screen.queryByText('Потр.')).toBeNull()
-    expect(screen.getAllByText('Реализация').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Реализация клиенту').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Реализация всего').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Кол-во паллет').length).toBeGreaterThan(0)
+    expect(screen.getByText('20.83')).toBeTruthy()
     expect(screen.getAllByText('Текущий НЗ').length).toBeGreaterThan(0)
     expect(screen.getByText('100').closest('td')?.className).toContain(
+      'approval-related-sales',
+    )
+    expect(screen.getByText('2000').closest('td')?.className).not.toContain(
       'approval-related-sales',
     )
     const row = screen.getByText('Подшипник 6204ZZ').closest('tr')
@@ -187,12 +195,13 @@ describe('ApprovalsPage', () => {
         {
           ...pendingRequest.items[0],
           unit: 'т',
+          pallet_qty: null,
           avg_sales_client_related: 0,
           related_products: [],
           coverage: {
             existing_nz: 5,
             monthly_sales: 500,
-            warehouse_monthly_sales: 500,
+            warehouse_monthly_sales: 800,
             product_monthly_sales: 500,
           },
         },
@@ -230,7 +239,11 @@ describe('ApprovalsPage', () => {
     expect(screen.queryByText('Кат.')).toBeNull()
     expect(screen.queryByText('Удал.')).toBeNull()
     expect(screen.queryByText('Потр.')).toBeNull()
-    expect(screen.getAllByText('Реализация').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Реализация клиенту').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Реализация всего').length).toBeGreaterThan(0)
+    expect(screen.getByText('800.000')).toBeTruthy()
+    const oneTimeRow = screen.getByText('Подшипник 6204ZZ').closest('tr')
+    expect(oneTimeRow?.textContent).toContain('—')
     expect(screen.getAllByText('Текущий НЗ').length).toBeGreaterThan(0)
     expect(screen.getByText('500.000').closest('td')?.className).not.toContain(
       'approval-related-sales',
@@ -421,5 +434,8 @@ describe('ApprovalsPage', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Открыть' }))
     expect(screen.getByDisplayValue('800')).toBeTruthy()
+    expect(screen.getByText('16.67')).toBeTruthy()
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '96' } })
+    expect(screen.getByText('2.00')).toBeTruthy()
   })
 })

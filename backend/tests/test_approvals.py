@@ -97,6 +97,8 @@ async def test_pp_approve_normative(
     assert all(item.get("request_type") for item in pending.json()["data"])
     matched = next(item for item in pending.json()["data"] if item["id"] == request_id)
     assert matched["items"][0]["product_code"] == catalog["product_code"]
+    assert matched["items"][0]["weight_kg"] == 0.25
+    assert matched["items"][0]["pallet_qty"] is None
 
     response = await client.post(
         f"/api/v1/approvals/pp/{request_id}/action",

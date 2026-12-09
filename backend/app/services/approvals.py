@@ -98,6 +98,8 @@ def to_pending(
                 quantity_approved=item.quantity_approved,
                 rejected=bool(item.rejected),
                 unit=item.unit,
+                pallet_qty=item.product.pallet_qty,
+                weight_kg=item.product.weight_kg,
                 category=fields["category"],
                 category_factor=fields["category_factor"],
                 long_distance=fields["long_distance"],
