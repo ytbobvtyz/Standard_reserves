@@ -304,6 +304,63 @@ async def test_pp_reject(
         response.json()["data"]["comment_pp"]
         == "Нет необходимого сырья для производства"
     )
+
+    detail = await client.get(
+        f"/api/v1/requests/{request_id}",
+        headers=auth_header(commercial_token),
+    )
+    assert detail.json()["data"]["items"][0]["rejected"] is False
+    history = await client.get(
+        f"/api/v1/requests/{request_id}/history",
+        headers=auth_header(commercial_token),
+    )
+    assert history.status_code == 200, history.text
+    rows = history.json()["data"]
+    assert len(rows) == 1
+    assert rows[0]["field_name"] == "rejected"
+    assert rows[0]["old_value"] == 0
+    assert rows[0]["new_value"] == 1
+    assert rows[0]["comment"] == "Нет необходимого сырья для производства"
+    assert rows[0]["changed_by"]["role"] == "pp"
+    assert rows[0]["product_code"] == catalog["product_code"]
+    assert rows[0]["warehouse_name"]
+    await delete_request(request_id)
+
+
+async def test_unchanged_approved_quantity_is_not_logged(
+    client: AsyncClient,
+    test_user: AuthUser,
+    pp_user: AuthUser,
+    catalog: dict[str, int],
+) -> None:
+    commercial_token = await login_token(client, test_user)
+    pp_token = await login_token(client, pp_user)
+    request_id = await _create_submitted(client, commercial_token)
+    response = await client.post(
+        f"/api/v1/approvals/pp/{request_id}/action",
+        headers=auth_header(pp_token),
+        json={
+            "action": "approve",
+            "items": [
+                {
+                    "product_code": catalog["product_code"],
+                    "warehouse_code": catalog["warehouse_code"],
+                    "quantity_approved": 1000,
+                }
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    detail = await client.get(
+        f"/api/v1/requests/{request_id}",
+        headers=auth_header(pp_token),
+    )
+    assert detail.json()["data"]["items"][0]["quantity_approved"] == 1000
+    history = await client.get(
+        f"/api/v1/requests/{request_id}/history",
+        headers=auth_header(pp_token),
+    )
+    assert history.json()["data"] == []
     await delete_request(request_id)
 
 
@@ -1422,6 +1479,20 @@ async def test_rejecting_every_line_rejects_the_whole_request(
             )
         ).all()
         assert normatives == []
+        item_ids = (
+            await session.scalars(
+                select(RequestItem.id).where(RequestItem.request_id == request_id)
+            )
+        ).all()
+        refused = (
+            await session.scalars(
+                select(RequestItemHistory).where(
+                    RequestItemHistory.request_item_id.in_(item_ids),
+                    RequestItemHistory.field_name == "rejected",
+                )
+            )
+        ).all()
+        assert len(refused) == 2
     await delete_request(request_id)
 
 

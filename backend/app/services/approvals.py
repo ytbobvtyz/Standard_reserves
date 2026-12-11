@@ -244,17 +244,19 @@ async def _apply_edits(
                 f"Позиция {change.product_code}/{change.warehouse_code} не найдена",
             )
         old_value = await _approved_quantity_old_value(db, item)
-        item.quantity_approved = Decimal(change.quantity_approved)
-        db.add(
-            RequestItemHistory(
-                request_item_id=item.id,
-                field_name="quantity_approved",
-                old_value=old_value,
-                new_value=item.quantity_approved,
-                changed_by=user.id,
-                comment=comment,
+        new_value = Decimal(change.quantity_approved)
+        item.quantity_approved = new_value
+        if old_value != new_value:
+            db.add(
+                RequestItemHistory(
+                    request_item_id=item.id,
+                    field_name="quantity_approved",
+                    old_value=old_value,
+                    new_value=new_value,
+                    changed_by=user.id,
+                    comment=comment,
+                )
             )
-        )
         if bool(item.rejected) != change.rejected:
             db.add(
                 RequestItemHistory(
@@ -390,6 +392,32 @@ async def _ensure_normatives(
             normative.deleted_at = now
 
 
+def _record_whole_rejection(
+    db: AsyncSession,
+    request: Request,
+    user: User,
+    comment: str | None,
+) -> None:
+    """Log a whole-request refusal on each line that is still in approval.
+
+    The line flag stays unchanged: resume must not treat this as a per-line
+    decision. A line already refused in this same action already has a row.
+    """
+    for item in request.live_items():
+        if item.rejected:
+            continue
+        db.add(
+            RequestItemHistory(
+                request_item_id=item.id,
+                field_name="rejected",
+                old_value=Decimal(0),
+                new_value=Decimal(1),
+                changed_by=user.id,
+                comment=comment,
+            )
+        )
+
+
 def _next_status(stage: Stage, action: str, request: Request) -> str:
     if action == "reject":
         return "rejected"
@@ -475,6 +503,8 @@ async def apply_action(
                     await complete_overlapping_requests(
                         db, request, on_date=approval_day
                     )
+        if action == "reject":
+            _record_whole_rejection(db, request, user, comment)
 
         if stage == "pp":
             for item in request.live_items():

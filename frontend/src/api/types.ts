@@ -922,12 +922,17 @@ export interface ProductionRequestDatesPayload {
 
 export interface RequestItemHistoryEntry {
   item_id: string
+  product_code: number
+  product_name: string
+  warehouse_code: number
+  warehouse_name: string
   field_name: string
   old_value: number | null
   new_value: number | null
   changed_by: {
     id: string
     full_name: string
+    role: string
   }
   changed_at: string
   comment: string | null

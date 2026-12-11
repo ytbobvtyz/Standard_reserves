@@ -92,15 +92,54 @@ describe('RequestDetailPage', () => {
         data: [
           {
             item_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+            product_code: 10001,
+            product_name: 'Подшипник 6204ZZ',
+            warehouse_code: 2001,
+            warehouse_name: 'Склад Ростов',
             field_name: 'quantity_approved',
             old_value: 1000,
             new_value: 800,
             changed_by: {
               id: '22222222-2222-2222-2222-222222222222',
               full_name: 'Петров Петр',
+              role: 'pp',
             },
             changed_at: '2026-08-18T09:30:00Z',
             comment: 'Снижаем объем на 20%',
+          },
+          {
+            item_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+            product_code: 10001,
+            product_name: 'Подшипник 6204ZZ',
+            warehouse_code: 2001,
+            warehouse_name: 'Склад Ростов',
+            field_name: 'rejected',
+            old_value: 0,
+            new_value: 1,
+            changed_by: {
+              id: '33333333-3333-3333-3333-333333333333',
+              full_name: 'Сидоров Сидор',
+              role: 'economist',
+            },
+            changed_at: '2026-08-18T09:40:00Z',
+            comment: 'Не берём позицию',
+          },
+          {
+            item_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+            product_code: 10001,
+            product_name: 'Подшипник 6204ZZ',
+            warehouse_code: 2001,
+            warehouse_name: 'Склад Ростов',
+            field_name: 'withdrawn',
+            old_value: 0,
+            new_value: 1,
+            changed_by: {
+              id: '11111111-1111-1111-1111-111111111111',
+              full_name: 'Иванов Иван',
+              role: 'commercial',
+            },
+            changed_at: '2026-08-18T09:50:00Z',
+            comment: 'Снимаю позицию',
           },
         ],
       },
@@ -147,8 +186,19 @@ describe('RequestDetailPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Петров Петр')).toBeTruthy()
     })
+    expect(screen.getAllByText('10001 Подшипник 6204ZZ, Склад Ростов')).toHaveLength(3)
     expect(screen.getByText('Утвержденное количество')).toBeTruthy()
     expect(screen.getByText('Снижаем объем на 20%')).toBeTruthy()
+    expect(screen.getByText('Отказано')).toBeTruthy()
+    expect(
+      screen.getByText('Утвержденное количество').closest('tr')?.className,
+    ).toContain('history-row-quantity')
+    expect(screen.getByText('Отказано').closest('tr')?.className).toContain(
+      'history-row-rejected',
+    )
+    expect(screen.getByText('Позиция снята').closest('tr')?.className).not.toContain(
+      'history-row',
+    )
     expect(getHistory).toHaveBeenCalledWith(request.id)
   })
 

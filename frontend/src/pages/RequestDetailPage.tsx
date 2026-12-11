@@ -74,13 +74,13 @@ const HISTORY_LABEL: Record<string, string> = {
 const FIELD_LABEL: Record<string, string> = {
   quantity_requested: 'Запрошенное количество',
   quantity_approved: 'Утвержденное количество',
-  rejected: 'Отказ по строке',
+  rejected: 'Отказ',
   withdrawn: 'Позиция снята',
 }
 
 function formatHistoryValue(fieldName: string, value: number | null): string {
   if (fieldName === 'rejected') {
-    return value === 1 ? 'Отказ' : 'В согласовании'
+    return value === 1 ? 'Отказано' : 'В согласовании'
   }
   if (fieldName === 'withdrawn') {
     return value === 1 ? 'Снята' : 'В запросе'
@@ -89,6 +89,24 @@ function formatHistoryValue(fieldName: string, value: number | null): string {
     return '—'
   }
   return String(value)
+}
+
+function historyRowClass(row: RequestItemHistoryEntry): string {
+  const role = row.changed_by.role
+  if (role !== 'pp' && role !== 'economist') {
+    return ''
+  }
+  if (row.field_name === 'rejected' && Number(row.new_value) === 1) {
+    return 'history-row-rejected'
+  }
+  if (
+    (row.field_name === 'quantity_approved' ||
+      row.field_name === 'quantity_requested') &&
+    row.old_value !== row.new_value
+  ) {
+    return 'history-row-quantity'
+  }
+  return ''
 }
 
 function historyTitle(entry: RequestHistoryEntry): string {
@@ -526,11 +544,17 @@ export function RequestDetailPage() {
             label: 'История изменений',
             children: (
               <Table
-                rowKey={(row) => `${row.item_id}-${row.changed_at}`}
+                rowKey={(row) => `${row.item_id}-${row.field_name}-${row.changed_at}`}
                 pagination={false}
                 dataSource={itemHistory}
+                rowClassName={historyRowClass}
                 locale={{ emptyText: 'Изменений позиций нет' }}
                 columns={[
+                  {
+                    title: 'Позиция',
+                    render: (_: unknown, row: RequestItemHistoryEntry) =>
+                      `${row.product_code} ${row.product_name}, ${row.warehouse_name}`,
+                  },
                   {
                     title: 'Поле',
                     dataIndex: 'field_name',

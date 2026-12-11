@@ -543,7 +543,15 @@ async def get_request_item_history(
     await get_visible_request(db, request_id, user)
     result = await db.execute(
         select(RequestItemHistory)
-        .options(selectinload(RequestItemHistory.changed_by_user))
+        .options(
+            selectinload(RequestItemHistory.changed_by_user),
+            selectinload(RequestItemHistory.request_item).selectinload(
+                RequestItem.product
+            ),
+            selectinload(RequestItemHistory.request_item).selectinload(
+                RequestItem.warehouse
+            ),
+        )
         .join(RequestItem, RequestItem.id == RequestItemHistory.request_item_id)
         .where(RequestItem.request_id == request_id)
         .order_by(RequestItemHistory.changed_at.asc())
@@ -551,15 +559,23 @@ async def get_request_item_history(
     entries: list[RequestItemHistoryEntry] = []
     for row in result.scalars().unique().all():
         changer = row.changed_by_user
+        item = row.request_item
         entries.append(
             RequestItemHistoryEntry(
                 item_id=row.request_item_id,
+                product_code=item.product_code,
+                product_name=item.product.name if item.product is not None else "",
+                warehouse_code=item.warehouse_code,
+                warehouse_name=(
+                    item.warehouse.name if item.warehouse is not None else ""
+                ),
                 field_name=row.field_name,
                 old_value=row.old_value,
                 new_value=row.new_value,
                 changed_by=HistoryChangedBy(
                     id=changer.id if changer else row.changed_by,
                     full_name=changer.full_name if changer else "",
+                    role=changer.role if changer else "",
                 ),
                 changed_at=row.changed_at,
                 comment=row.comment,

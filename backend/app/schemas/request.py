@@ -218,10 +218,15 @@ class RequestHistoryEntry(BaseModel):
 class HistoryChangedBy(BaseModel):
     id: UUID
     full_name: str
+    role: str
 
 
 class RequestItemHistoryEntry(BaseModel):
     item_id: UUID
+    product_code: int
+    product_name: str
+    warehouse_code: int
+    warehouse_name: str
     field_name: str
     old_value: DecimalNumber | None = None
     new_value: DecimalNumber | None = None

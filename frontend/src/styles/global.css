@@ -208,6 +208,22 @@ body {
   background: transparent;
 }
 
+.ant-table-tbody > tr.history-row-rejected > td {
+  background: #fff1f0;
+}
+
+.ant-table-tbody > tr.history-row-rejected:hover > td {
+  background: #ffccc7;
+}
+
+.ant-table-tbody > tr.history-row-quantity > td {
+  background: #fff7e6;
+}
+
+.ant-table-tbody > tr.history-row-quantity:hover > td {
+  background: #ffe7ba;
+}
+
 .trend-chart-scroll {
   width: 100%;
   overflow-x: auto;
