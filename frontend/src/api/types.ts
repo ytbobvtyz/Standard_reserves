@@ -203,6 +203,7 @@ export interface RequestListItem {
   items_count: number
   total_quantity: number
   expiry_date: string | null
+  can_resume?: boolean
   created_at: string
 }
 
@@ -213,6 +214,7 @@ export interface RequestItemDetail {
     name: string
     category: string
     weight_kg: number
+    pallet_qty?: number | null
   }
   warehouse: {
     code: number
@@ -257,6 +259,7 @@ export interface RequestDetail {
   executed_by?: User | null
   items: RequestItemDetail[]
   history: RequestHistoryEntry[]
+  can_resume?: boolean
   created_at: string
   updated_at: string
 }
@@ -327,6 +330,9 @@ export interface ApprovalPendingRequest {
   items: ApprovalPendingItem[]
   expiry_date?: string | null
   created_at: string
+  resumed?: boolean
+  rejection_comment?: string | null
+  resume_comment?: string | null
 }
 
 export interface ApprovalActionPayload {

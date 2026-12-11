@@ -80,6 +80,9 @@ class ApprovalPendingRequest(BaseModel):
     items: list[ApprovalPendingItem]
     expiry_date: date | None = None
     created_at: datetime
+    resumed: bool = False
+    rejection_comment: str | None = None
+    resume_comment: str | None = None
 
 
 class ApprovalActorBrief(BaseModel):

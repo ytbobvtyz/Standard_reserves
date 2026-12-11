@@ -17,7 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, TimestampMixin
+from app.models.base import Base, SoftDeleteMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.object import Object
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from app.models.request_item_history import RequestItemHistory
 
 
-class RequestItem(TimestampMixin, Base):
+class RequestItem(TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "request_items"
     __table_args__ = (
         CheckConstraint("quantity_requested > 0", name="ck_request_items_qty_req"),
@@ -73,6 +73,12 @@ class RequestItem(TimestampMixin, Base):
     rejected: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
+        server_default=text("false"),
+    )
+    pp_rejected: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
         server_default=text("false"),
     )
     unit: Mapped[str] = mapped_column(String(10), nullable=False)

@@ -708,6 +708,8 @@ CREATE TABLE requests (
     economy_approved_at TIMESTAMP WITH TIME ZONE,
     economy_approved_by UUID REFERENCES users(id),
     economy_action VARCHAR(20) CHECK (economy_action IN ('approve', 'reject', 'edit')),
+    pp_resume_count INTEGER NOT NULL DEFAULT 0,
+    economy_resume_count INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     deleted_at TIMESTAMP WITH TIME ZONE
@@ -745,11 +747,13 @@ pp_action	VARCHAR(20)	❌	approve / reject (`edit` в CHECK БД допусти�
 economy_approved_at	TIMESTAMP	❌	Дата согласования экономиста
 economy_approved_by	UUID	❌	Кто согласовал от экономистов → users.id
 economy_action	VARCHAR(20)	❌	approve / reject (`edit` в CHECK БД допустим, API отклоняет)
+pp_resume_count	INTEGER	✅	Сколько раз запрос уже возвращали на ПП. По умолчанию 0
+economy_resume_count	INTEGER	✅	Сколько раз запрос уже возвращали экономисту. По умолчанию 0
 created_at	TIMESTAMP	✅	Дата создания
 updated_at	TIMESTAMP	✅	Дата обновления
 deleted_at	TIMESTAMP	❌	Дата удаления (soft delete)
 
-Статусы `pp_rework` и `economy_rework` в MVP не используются. Согласующий корректирует объём и срок в рамках `approve`; возврата на доработку нет.
+Статусы `pp_rework` и `economy_rework` не используются. После отказа нормативного запроса инициатор может один раз вернуть его на этап, который отказал (`pp_resume_count` / `economy_resume_count`). Журнал кругов — `request_decisions`. Снятая при возобновлении позиция помечается `request_items.deleted_at`. `pp_rejected` хранит отказ строки, который оставило ПП, чтобы возврат к экономисту не затирал его.
 4.2. request_items — Позиции запроса
 sql
 CREATE TABLE request_items (
@@ -760,6 +764,8 @@ CREATE TABLE request_items (
     quantity_requested DECIMAL(12,6) NOT NULL CHECK (quantity_requested > 0),
     quantity_approved DECIMAL(12,6),
     rejected BOOLEAN NOT NULL DEFAULT false,
+    pp_rejected BOOLEAN NOT NULL DEFAULT false,
+    deleted_at TIMESTAMP WITH TIME ZONE,
     unit VARCHAR(10) NOT NULL CHECK (unit IN ('шт', 'т')),
     comment TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
@@ -783,6 +789,8 @@ warehouse_code	INTEGER	✅	Склад → objects.code
 quantity_requested	DECIMAL(12,6)	✅	Запрошенный объем (>0)
 quantity_approved	DECIMAL(12,6)	❌	Утвержденный объем, больше 0
 rejected	BOOLEAN	✅	Отказ по строке. По умолчанию false. Строка остаётся в запросе, норматив и задание логисту по ней не создаются
+pp_rejected	BOOLEAN	✅	Отказ строки на последнем решении ПП. Возврат к экономисту восстанавливает `rejected` из этого признака
+deleted_at	TIMESTAMP	❌	Позиция снята инициатором при возобновлении. В согласовании и в нормативе не участвует
 unit	VARCHAR(10)	✅	шт или т
 comment	TEXT	❌	Комментарий по позиции
 created_at	TIMESTAMP	✅	Дата создания
@@ -792,7 +800,7 @@ sql
 CREATE TABLE request_item_history (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     request_item_id UUID NOT NULL REFERENCES request_items(id) ON DELETE CASCADE,
-    field_name VARCHAR(30) NOT NULL CHECK (field_name IN ('quantity_requested', 'quantity_approved', 'rejected')),
+    field_name VARCHAR(30) NOT NULL CHECK (field_name IN ('quantity_requested', 'quantity_approved', 'rejected', 'withdrawn')),
     old_value DECIMAL(12,6),
     new_value DECIMAL(12,6),
     changed_by UUID NOT NULL REFERENCES users(id),
@@ -807,7 +815,7 @@ CREATE INDEX idx_request_item_history_changed_by ON request_item_history(changed
 Поле	Тип	Обязательное	Описание
 id	UUID	✅	Идентификатор (PK)
 request_item_id	UUID	✅	Позиция запроса → request_items.id (ON DELETE CASCADE)
-field_name	VARCHAR(30)	✅	quantity_requested / quantity_approved / rejected. Для `rejected` значения 0 и 1: 0 — строка в согласовании, 1 — отказ
+field_name	VARCHAR(30)	✅	quantity_requested / quantity_approved / rejected / withdrawn. Для `rejected` и `withdrawn` значения 0 и 1
 old_value	DECIMAL(12,6)	❌	Старое значение. Для `field_name = quantity_approved`: если у позиции ещё нет записей в `request_item_history`, это исходное `quantity_requested`; если записи уже есть — предыдущее `quantity_approved`
 new_value	DECIMAL(12,6)	❌	Новое значение
 changed_by	UUID	✅	Кто изменил → users.id
@@ -1693,6 +1701,7 @@ EXECUTE FUNCTION trigger_create_normative();
 | 39 | `0039_shipment_lead_time.py` | `params.shipment_ideal_days`, `shipment_normal_days`, `shipment_breach_days`; `movement_lines.production_date` |
 | 40 | `0040_outbound_delivery.py` | `movement_lines.outbound_delivery` — «Исх. поставка» |
 | 41 | `0041_collection_lead_time.py` | `params.collection_ideal_days`, `collection_normal_days`, `collection_breach_days`; `movement_lines.collection_date` |
+| 42 | `0042_request_resume.py` | Возврат отклонённого норматива: счётчики этапов, `request_items.deleted_at` и `pp_rejected`, журнал `request_decisions`, событие `request_resumed` |
 
 Таблица `clients` в ER-диаграмме выше не повторяется. Поля, связи и правило группы — `docs/CLIENTS_SPEC.MD` §2. Слово «группа» там — несколько юрлиц на одной карточке. «Группа артикулов» на дашборде логиста — это `parent_code` / `children_code`, другая сущность.
 

@@ -27,6 +27,7 @@ EVENT_TYPES = (
     "request_rejected",
     "request_deleted",
     "request_expiry_changed",
+    "request_resumed",
     "normative_active",
     "normative_expired",
     "deficit_detected",

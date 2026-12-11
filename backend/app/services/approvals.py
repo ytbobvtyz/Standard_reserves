@@ -35,6 +35,7 @@ from app.services.approval_reference import (
 )
 from app.services.coefficients import CoefficientSet, item_coefficient_fields
 from app.services.normative_dates import complete_overlapping_requests
+from app.services.request_resume import add_decision, resumed_queue_fields
 from app.services.requests import load_request
 
 Stage = Literal["pp", "economy"]
@@ -76,7 +77,7 @@ def to_pending(
 ) -> ApprovalPendingRequest:
     loaded = references or {}
     items: list[ApprovalPendingItem] = []
-    for item in request.items:
+    for item in request.live_items():
         fields = item_coefficient_fields(
             item.product,
             item.warehouse,
@@ -124,6 +125,7 @@ def to_pending(
                 sibling_nz=reference.sibling_nz,
             )
         )
+    resumed, rejection_comment, resume_comment = resumed_queue_fields(request)
     return ApprovalPendingRequest(
         id=request.id,
         request_type=request.request_type,
@@ -134,6 +136,9 @@ def to_pending(
         created_at=request.created_at,
         client_id=request.client_id,
         auto_complete_previous=request.auto_complete_previous,
+        resumed=resumed,
+        rejection_comment=rejection_comment,
+        resume_comment=resume_comment,
     )
 
 
@@ -143,7 +148,9 @@ async def pending_views(
     coeffs: CoefficientSet | None = None,
 ) -> list[ApprovalPendingRequest]:
     keys = [
-        _reference_key(request, item) for request in requests for item in request.items
+        _reference_key(request, item)
+        for request in requests
+        for item in request.live_items()
     ]
     references = await load_item_references(db, keys)
     return [to_pending(request, coeffs, references) for request in requests]
@@ -168,6 +175,7 @@ PENDING_OPTIONS = (
     selectinload(Request.items).selectinload(RequestItem.product),
     selectinload(Request.items).selectinload(RequestItem.warehouse),
     selectinload(Request.initiator),
+    selectinload(Request.decisions),
 )
 
 
@@ -220,7 +228,7 @@ async def _apply_edits(
             "Укажите позиции с новым объемом",
         )
 
-    items_by_key = {_item_key(item): item for item in request.items}
+    items_by_key = {_item_key(item): item for item in request.live_items()}
     for change in body.items:
         if change.quantity_approved <= 0:
             raise APIError(
@@ -302,7 +310,7 @@ def _apply_expiry_update(
 
 
 def _fill_missing_approved_quantities(request: Request) -> None:
-    for item in request.items:
+    for item in request.live_items():
         if item.quantity_approved is None:
             item.quantity_approved = item.quantity_requested
 
@@ -339,7 +347,8 @@ async def _ensure_normatives(
     }
 
     items_by_key = {
-        (item.product_code, item.warehouse_code): item for item in request.items
+        (item.product_code, item.warehouse_code): item
+        for item in request.live_items()
     }
 
     for (prod_code, wh_code), item in items_by_key.items():
@@ -423,14 +432,15 @@ async def apply_action(
             if body.items:
                 await _apply_edits(db, request, body, user, comment)
             _fill_missing_approved_quantities(request)
-            if any(item.rejected for item in request.items):
+            live_items = request.live_items()
+            if any(item.rejected for item in live_items):
                 if comment is None:
                     raise APIError(
                         400,
                         "VALIDATION_ERROR",
                         "Комментарий обязателен при отказе позиции",
                     )
-                if all(item.rejected for item in request.items):
+                if live_items and all(item.rejected for item in live_items):
                     action = "reject"
             if action == "approve":
                 comment = _apply_expiry_update(
@@ -466,6 +476,18 @@ async def apply_action(
                         db, request, on_date=approval_day
                     )
 
+        if stage == "pp":
+            for item in request.live_items():
+                item.pp_rejected = bool(item.rejected)
+        add_decision(
+            db,
+            request,
+            stage=stage,
+            action=action,
+            user=user,
+            comment=comment,
+            created_at=now,
+        )
         record_request_activity(
             db,
             event_type="request_rejected" if action == "reject" else "request_approved",

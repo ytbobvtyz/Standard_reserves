@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ceilToPallet, formatRequestPallets, requestPallets } from './pallet'
+import { ceilToPallet, formatRequestPallets, isExactPalletMultiple, requestPallets } from './pallet'
 
 describe('ceilToPallet', () => {
   it('rounds up to the pallet step', () => {
@@ -38,5 +38,12 @@ describe('requestPallets', () => {
     expect(requestPallets(1, 48, 'т', null)).toBeNull()
     expect(requestPallets(1, 48, 'т', 0)).toBeNull()
     expect(formatRequestPallets(10, null)).toBe('—')
+  })
+})
+
+describe('isExactPalletMultiple', () => {
+  it('accepts whole pallets and rejects a partial pallet', () => {
+    expect(isExactPalletMultiple(96, 48)).toBe(true)
+    expect(isExactPalletMultiple(100, 48)).toBe(false)
   })
 })

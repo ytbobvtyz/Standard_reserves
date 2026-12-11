@@ -59,6 +59,17 @@ def validate_expiry_date_decrease(
         raise APIError(400, EXPIRY_DATE_TOO_LATE_CODE, EXPIRY_DATE_TOO_LATE_MESSAGE)
 
 
+class ResumeItem(BaseModel):
+    product_code: int
+    warehouse_code: int
+    quantity: DecimalNumber = Field(gt=0)
+
+
+class RequestResume(BaseModel):
+    comment: str
+    items: list[ResumeItem]
+
+
 class RequestItemCreate(BaseModel):
     product_code: int
     warehouse_code: int
@@ -149,6 +160,7 @@ class RequestListItem(BaseModel):
     items_count: int
     total_quantity: DecimalNumber
     expiry_date: date | None = None
+    can_resume: bool = False
     created_at: datetime
 
 
@@ -159,6 +171,7 @@ class ProductBrief(BaseModel):
     name: str
     category: str
     weight_kg: DecimalNumber
+    pallet_qty: int | None = None
 
 
 class WarehouseBrief(BaseModel):
@@ -238,6 +251,7 @@ class RequestDetail(BaseModel):
     items: list[RequestItemDetail]
     approvals: RequestApprovals
     history: list[RequestHistoryEntry]
+    can_resume: bool = False
     created_at: datetime
     updated_at: datetime
 

@@ -46,7 +46,7 @@ def to_list_item(request: Request) -> OneTimeListItem:
                 quantity=_item_quantity(item),
                 unit=item.unit,
             )
-            for item in request.items
+            for item in request.live_items()
             if not item.rejected
         ],
         created_at=request.created_at,
@@ -83,6 +83,7 @@ def build_list_query(
                 select(RequestItem.id).where(
                     RequestItem.request_id == Request.id,
                     RequestItem.warehouse_code == warehouse_code,
+                    RequestItem.deleted_at.is_(None),
                     RequestItem.rejected.is_(False),
                 )
             )
@@ -234,7 +235,7 @@ async def export_one_time_excel(db: AsyncSession, request_id: UUID) -> bytes:
         ]
     )
     initiator_name = request.initiator.full_name if request.initiator else ""
-    for item in request.items:
+    for item in request.live_items():
         if item.rejected:
             continue
         sheet.append(

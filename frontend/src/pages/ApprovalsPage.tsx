@@ -5,6 +5,7 @@ import {
   Select,
   Space,
   Table,
+  Tag,
   Typography,
   message,
 } from 'antd'
@@ -105,7 +106,16 @@ export function ApprovalsPage() {
         width: 110,
         render: (value: string) => value.slice(0, 8),
       },
-      { title: 'Клиент', dataIndex: 'client_name' },
+      {
+        title: 'Клиент',
+        dataIndex: 'client_name',
+        render: (value: string, record) => (
+          <Space size={4}>
+            <span>{value}</span>
+            {record.resumed ? <Tag>Повторно</Tag> : null}
+          </Space>
+        ),
+      },
       {
         title: 'Тип',
         dataIndex: 'request_type',

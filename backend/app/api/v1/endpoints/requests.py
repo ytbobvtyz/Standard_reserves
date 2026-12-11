@@ -31,6 +31,7 @@ from app.schemas.request import (
     RequestExportBody,
     RequestItemHistoryEntry,
     RequestListItem,
+    RequestResume,
     RequestStatusData,
     RequestSubmit,
     RequestUpdate,
@@ -39,6 +40,7 @@ from app.services.activity import commit_activity
 from app.services.normative_dates import find_overlapping_requests
 from app.services.optimal_stock import calculate_optimal
 from app.services.params import load_coefficient_set
+from app.services.request_resume import resume_request
 from app.services.requests import (
     LIST_OPTIONS,
     apply_own_requests_scope,
@@ -182,6 +184,7 @@ async def list_requests(
                 select(RequestItem.id).where(
                     RequestItem.request_id == Request.id,
                     RequestItem.warehouse_code == warehouse_code,
+                    RequestItem.deleted_at.is_(None),
                 )
             )
         )
@@ -191,6 +194,7 @@ async def list_requests(
                 select(RequestItem.id).where(
                     RequestItem.request_id == Request.id,
                     RequestItem.product_code == product_code,
+                    RequestItem.deleted_at.is_(None),
                 )
             )
         )
@@ -210,7 +214,7 @@ async def list_requests(
     )
     requests = result.scalars().unique().all()
     return PaginatedResponse(
-        data=[to_list_item(item) for item in requests],
+        data=[to_list_item(item, current_user) for item in requests],
         meta=PaginationMeta(page=page, limit=limit, total=total or 0),
     )
 
@@ -223,7 +227,7 @@ async def get_request(
 ) -> SuccessResponse[RequestDetail]:
     request = await get_visible_request(db, request_id, current_user)
     coeffs = await load_coefficient_set(db)
-    return SuccessResponse(data=to_detail(request, coeffs))
+    return SuccessResponse(data=to_detail(request, coeffs, current_user))
 
 
 @router.get(
@@ -282,6 +286,27 @@ async def patch_request_expiry(
     request = await load_request(db, request_id)
     updated = await update_active_expiry(db, request, current_user, body.expiry_date)
     return SuccessResponse(data=to_expiry_data(updated))
+
+
+@router.post(
+    "/requests/{request_id}/resume",
+    response_model=SuccessResponse[RequestStatusData],
+)
+async def resume_rejected_request(
+    request_id: UUID,
+    body: RequestResume,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> SuccessResponse[RequestStatusData]:
+    request = await load_request(db, request_id)
+    resumed = await resume_request(db, request, current_user, body)
+    return SuccessResponse(
+        data=RequestStatusData(
+            id=resumed.id,
+            status=resumed.status,
+            updated_at=resumed.updated_at,
+        )
+    )
 
 
 @router.post(

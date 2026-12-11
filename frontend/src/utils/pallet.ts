@@ -32,6 +32,26 @@ function fromPieces(pieces: number, unit: PalletUnit, weightKg?: number | null):
   return Number(((pieces * weightKg) / KG_IN_TON).toFixed(6))
 }
 
+/** True when the quantity is a whole number of pallets in the line unit. */
+export function isExactPalletMultiple(
+  quantity: number,
+  palletQty?: number | null,
+  unit: PalletUnit | string = 'шт',
+  weightKg?: number | null,
+): boolean {
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    return false
+  }
+  const step = palletQty != null && palletQty >= 1 ? palletQty : 1
+  const palletUnit: PalletUnit = unit === 'т' ? 'т' : 'шт'
+  const pieces = toPieces(quantity, palletUnit, weightKg)
+  if (!(pieces > 0)) {
+    return false
+  }
+  const ratio = pieces / step
+  return Math.abs(ratio - Math.round(ratio)) < 1e-6
+}
+
 /** Share of a pallet for the requested quantity, rounded to 2 decimal places. */
 export function requestPallets(
   quantity: number,

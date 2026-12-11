@@ -36,6 +36,18 @@ export const requestsApi = {
   remove: (id: string) =>
     api.delete<{ status: string; message: string }>(`/requests/${id}`),
 
+  resume: (
+    id: string,
+    payload: {
+      comment: string
+      items: Array<{
+        product_code: number
+        warehouse_code: number
+        quantity: number
+      }>
+    },
+  ) => api.post<ApiSuccess<RequestStatusData>>(`/requests/${id}/resume`, payload),
+
   submit: (id: string, autoCompletePrevious = false) =>
     api.post<ApiSuccess<RequestStatusData>>(`/requests/${id}/submit`, {
       auto_complete_previous: autoCompletePrevious,

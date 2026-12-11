@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     text,
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from app.models.department import Department
     from app.models.event import Event
     from app.models.normative import Normative
+    from app.models.request_decision import RequestDecision
     from app.models.request_item import RequestItem
     from app.models.user import User
 
@@ -130,6 +132,18 @@ class Request(TimestampMixin, SoftDeleteMixin, Base):
         ForeignKey("users.id"),
     )
     economy_action: Mapped[str | None] = mapped_column(String(20))
+    pp_resume_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    economy_resume_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
 
     client: Mapped["Client"] = relationship("Client")
     initiator: Mapped["User"] = relationship(
@@ -162,6 +176,14 @@ class Request(TimestampMixin, SoftDeleteMixin, Base):
         back_populates="request",
         cascade="all, delete-orphan",
     )
+    decisions: Mapped[list["RequestDecision"]] = relationship(
+        "RequestDecision",
+        back_populates="request",
+        cascade="all, delete-orphan",
+    )
+
+    def live_items(self) -> list["RequestItem"]:
+        return [item for item in self.items if item.deleted_at is None]
     normatives: Mapped[list["Normative"]] = relationship(
         "Normative",
         back_populates="request",

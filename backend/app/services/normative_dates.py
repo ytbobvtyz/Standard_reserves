@@ -92,7 +92,9 @@ async def complete_overlapping_requests(
 ) -> None:
     """End each overlapping request and all of its normatives on on_date."""
     today = on_date or date.today()
-    positions = [(item.product_code, item.warehouse_code) for item in request.items]
+    positions = [
+        (item.product_code, item.warehouse_code) for item in request.live_items()
+    ]
     found = await find_overlapping_requests(
         db,
         client_id=request.client_id,

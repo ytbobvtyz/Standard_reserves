@@ -318,6 +318,19 @@ export function ApprovalModal({
     >
       {request ? (
         <Space direction="vertical" size="small" style={{ width: '100%' }}>
+          {request.resumed ? (
+            <Space direction="vertical" size={0}>
+              <Typography.Text strong>Повторное согласование</Typography.Text>
+              {request.rejection_comment ? (
+                <Typography.Text>Отказ: {request.rejection_comment}</Typography.Text>
+              ) : null}
+              {request.resume_comment ? (
+                <Typography.Text>
+                  Комментарий инициатора: {request.resume_comment}
+                </Typography.Text>
+              ) : null}
+            </Space>
+          ) : null}
           <Typography.Text>
             Клиент: <Typography.Text strong>{request.client_name}</Typography.Text>
             {' · '}

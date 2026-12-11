@@ -24,6 +24,7 @@ from app.models import (
     Product,
     ProductionRequest,
     Request,
+    RequestDecision,
     RequestItem,
     RequestItemHistory,
     Session,
@@ -145,6 +146,18 @@ async def db_ready() -> AsyncGenerator[None, None]:
                     ALTER TABLE request_items
                         ADD COLUMN IF NOT EXISTS rejected
                         BOOLEAN NOT NULL DEFAULT false;
+                    ALTER TABLE request_items
+                        ADD COLUMN IF NOT EXISTS pp_rejected
+                        BOOLEAN NOT NULL DEFAULT false;
+                    ALTER TABLE request_items
+                        ADD COLUMN IF NOT EXISTS deleted_at
+                        TIMESTAMP WITH TIME ZONE;
+                    ALTER TABLE requests
+                        ADD COLUMN IF NOT EXISTS pp_resume_count
+                        INTEGER NOT NULL DEFAULT 0;
+                    ALTER TABLE requests
+                        ADD COLUMN IF NOT EXISTS economy_resume_count
+                        INTEGER NOT NULL DEFAULT 0;
                     ALTER TABLE request_item_history
                         DROP CONSTRAINT IF EXISTS ck_request_item_history_field_name;
                     ALTER TABLE request_item_history
@@ -155,7 +168,8 @@ async def db_ready() -> AsyncGenerator[None, None]:
                             field_name IN (
                                 'quantity_requested',
                                 'quantity_approved',
-                                'rejected'
+                                'rejected',
+                                'withdrawn'
                             )
                         );
                 EXCEPTION
@@ -800,6 +814,9 @@ async def _create_user(
 async def _purge_requests(session, request_ids: list[uuid.UUID]) -> None:
     if not request_ids:
         return
+    await session.execute(
+        delete(RequestDecision).where(RequestDecision.request_id.in_(request_ids))
+    )
     item_ids = (
         await session.scalars(
             select(RequestItem.id).where(RequestItem.request_id.in_(request_ids))
@@ -866,6 +883,9 @@ async def _delete_user(user_id: uuid.UUID) -> None:
             delete(ProductionRequest).where(ProductionRequest.uploaded_by == user_id)
         )
         await _purge_requests(session, list(request_ids))
+        await session.execute(
+            delete(RequestDecision).where(RequestDecision.user_id == user_id)
+        )
         await session.execute(delete(Session).where(Session.user_id == user_id))
         await session.execute(delete(User).where(User.id == user_id))
         await session.commit()

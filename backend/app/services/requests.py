@@ -6,6 +6,7 @@ from uuid import UUID
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -15,6 +16,7 @@ from app.models.normative import Normative
 from app.models.object import Object
 from app.models.product import Product
 from app.models.request import Request
+from app.models.request_decision import RequestDecision
 from app.models.request_item import RequestItem
 from app.models.request_item_history import RequestItemHistory
 from app.models.user import User
@@ -48,6 +50,7 @@ from app.services.clients import require_client
 from app.services.coefficients import CoefficientSet, item_coefficient_fields
 from app.services.pallet import ceil_to_pallet
 from app.services.params import is_pallet_multiple_enabled, load_coefficient_set
+from app.services.request_resume import can_resume_request
 
 VIEW_ALL_ROLES = {"pp", "economist", "logistics", "admin"}
 EXPORT_ROLES = {"commercial", "logistics", "admin"}
@@ -265,16 +268,16 @@ def _created_schema(
         department_id=request.department_id,
         expiry_date=request.expiry_date,
         auto_complete_previous=request.auto_complete_previous,
-        items=[_item_created(item, coeffs) for item in request.items],
+        items=[_item_created(item, coeffs) for item in request.live_items()],
         created_at=request.created_at,
     )
 
 
-def to_list_item(request: Request) -> RequestListItem:
-    total = sum(
-        (item.quantity_requested for item in request.items),
-        Decimal("0"),
-    )
+def to_list_item(
+    request: Request, viewer: User | None = None
+) -> RequestListItem:
+    lines = request.live_items()
+    total = sum((item.quantity_requested for item in lines), Decimal("0"))
     return RequestListItem(
         id=request.id,
         request_type=request.request_type,
@@ -284,9 +287,10 @@ def to_list_item(request: Request) -> RequestListItem:
         initiator=UserBrief.model_validate(request.initiator),
         department_id=request.department_id,
         department_name=_department_name(request),
-        items_count=len(request.items),
+        items_count=len(lines),
         total_quantity=total,
         expiry_date=request.expiry_date,
+        can_resume=can_resume_request(request, viewer),
         created_at=request.created_at,
     )
 
@@ -300,6 +304,12 @@ def _execution_history_comment(request: Request) -> str | None:
     return ". ".join(parts) or None
 
 
+def _loaded_decisions(request: Request) -> list[RequestDecision]:
+    if "decisions" in sa_inspect(request).unloaded:
+        return []
+    return list(request.decisions)
+
+
 def _history(request: Request) -> list[RequestHistoryEntry]:
     entries = [
         RequestHistoryEntry(
@@ -309,7 +319,29 @@ def _history(request: Request) -> list[RequestHistoryEntry]:
             comment=request.initiator_comment,
         )
     ]
-    if request.status != "draft":
+    decisions = _loaded_decisions(request)
+    if decisions:
+        if request.status != "draft":
+            entries.append(
+                RequestHistoryEntry(
+                    timestamp=request.created_at,
+                    action="submitted",
+                    user_name=(
+                        request.initiator.full_name if request.initiator else None
+                    ),
+                )
+            )
+        for decision in sorted(decisions, key=lambda item: item.created_at):
+            actor = decision.user.full_name if decision.user is not None else None
+            entries.append(
+                RequestHistoryEntry(
+                    timestamp=decision.created_at,
+                    action=decision.action,
+                    user_name=actor,
+                    comment=decision.comment,
+                )
+            )
+    elif request.status != "draft":
         entries.append(
             RequestHistoryEntry(
                 timestamp=request.updated_at,
@@ -317,7 +349,7 @@ def _history(request: Request) -> list[RequestHistoryEntry]:
                 user_name=request.initiator.full_name if request.initiator else None,
             )
         )
-    if request.pp_approved_at:
+    if not decisions and request.pp_approved_at:
         entries.append(
             RequestHistoryEntry(
                 timestamp=request.pp_approved_at,
@@ -328,7 +360,7 @@ def _history(request: Request) -> list[RequestHistoryEntry]:
                 comment=request.comment_pp,
             )
         )
-    if request.economy_approved_at:
+    if not decisions and request.economy_approved_at:
         entries.append(
             RequestHistoryEntry(
                 timestamp=request.economy_approved_at,
@@ -353,7 +385,11 @@ def _history(request: Request) -> list[RequestHistoryEntry]:
     return entries
 
 
-def to_detail(request: Request, coeffs: CoefficientSet | None = None) -> RequestDetail:
+def to_detail(
+    request: Request,
+    coeffs: CoefficientSet | None = None,
+    viewer: User | None = None,
+) -> RequestDetail:
     return RequestDetail(
         id=request.id,
         request_type=request.request_type,
@@ -382,6 +418,7 @@ def to_detail(request: Request, coeffs: CoefficientSet | None = None) -> Request
                     name=item.product.name,
                     category=item.product.category.strip(),
                     weight_kg=item.product.weight_kg,
+                    pallet_qty=item.product.pallet_qty,
                 ),
                 warehouse=WarehouseBrief(
                     code=item.warehouse.code,
@@ -398,7 +435,7 @@ def to_detail(request: Request, coeffs: CoefficientSet | None = None) -> Request
                 distance_factor=fields["distance_factor"],
                 requirement=fields["requirement"],
             )
-            for item in request.items
+            for item in request.live_items()
             for fields in [
                 item_coefficient_fields(
                     item.product, item.warehouse, _item_quantity(item), coeffs
@@ -426,6 +463,7 @@ def to_detail(request: Request, coeffs: CoefficientSet | None = None) -> Request
             ),
         ),
         history=_history(request),
+        can_resume=can_resume_request(request, viewer),
         created_at=request.created_at,
         updated_at=request.updated_at,
     )
@@ -440,6 +478,7 @@ DETAIL_OPTIONS = (
     selectinload(Request.pp_approver),
     selectinload(Request.economy_approver),
     selectinload(Request.executor),
+    selectinload(Request.decisions).selectinload(RequestDecision.user),
 )
 
 LIST_OPTIONS = (
@@ -706,7 +745,7 @@ def build_requests_export_xlsx(requests: list[Request]) -> bytes:
 
     for request in requests:
         ordered_items = sorted(
-            request.items,
+            request.live_items(),
             key=lambda item: (item.product_code, item.warehouse_code),
         )
         item_rows: list[RequestItem | None] = ordered_items or [None]

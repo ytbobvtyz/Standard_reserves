@@ -18,8 +18,18 @@ vi.mock('../api/requests', () => ({
     getHistory: (...args: unknown[]) => getHistory(...args),
     submit: vi.fn(),
     remove: (...args: unknown[]) => removeRequest(...args),
+    resume: vi.fn(),
     updateExpiry: (...args: unknown[]) => updateExpiry(...args),
     exportExcel: (...args: unknown[]) => exportExcel(...args),
+  },
+}))
+
+vi.mock('../api/references', () => ({
+  referencesApi: {
+    getParams: () =>
+      Promise.resolve({
+        data: { status: 'success', data: { pallet_multiple: false } },
+      }),
   },
 }))
 
@@ -179,6 +189,31 @@ describe('RequestDetailPage', () => {
     })
     expect(screen.getByRole('button', { name: 'Удалить' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Изменить дату' })).toBeNull()
+  })
+
+  it('opens resume for a rejected normative the initiator can send back', async () => {
+    getRequest.mockResolvedValue({
+      data: {
+        status: 'success',
+        data: { ...request, status: 'rejected', can_resume: true },
+      },
+    })
+    render(
+      <MemoryRouter initialEntries={[`/requests/${request.id}`]}>
+        <Routes>
+          <Route path="/requests/:id" element={<RequestDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Возобновить' })).toBeTruthy()
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Возобновить' }))
+    await waitFor(() => {
+      expect(screen.getByText('Срок действия: 2026-12-31')).toBeTruthy()
+    })
+    expect(screen.getByRole('button', { name: 'Отправить' })).toBeTruthy()
   })
 
   it('shows execution details and history for executed one-time requests', async () => {

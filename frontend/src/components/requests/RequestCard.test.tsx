@@ -45,4 +45,22 @@ describe('RequestCard', () => {
       unmount()
     }
   })
+
+  it('shows resume next to delete', () => {
+    const onResume = vi.fn()
+    render(
+      <MemoryRouter>
+        <RequestCard
+          request={{ ...baseRequest, status: 'rejected', can_resume: true }}
+          canDelete
+          onDelete={vi.fn()}
+          canResume
+          onResume={onResume}
+        />
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Возобновить' }))
+    expect(onResume).toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Удалить' })).toBeTruthy()
+  })
 })

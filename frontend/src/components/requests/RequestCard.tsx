@@ -13,6 +13,8 @@ interface RequestCardProps {
   request: RequestListItem
   canDelete?: boolean
   onDelete?: () => void
+  canResume?: boolean
+  onResume?: () => void
   selected?: boolean
   onSelectedChange?: (selected: boolean) => void
 }
@@ -21,6 +23,8 @@ export function RequestCard({
   request,
   canDelete = false,
   onDelete,
+  canResume = false,
+  onResume,
   selected = false,
   onSelectedChange,
 }: RequestCardProps) {
@@ -64,23 +68,28 @@ export function RequestCard({
           <Typography.Text type="secondary">
             Инициатор: {request.initiator.full_name}
           </Typography.Text>
-          {canDelete && onDelete ? (
-            <Popconfirm
-              title={DELETE_CONFIRM}
-              onConfirm={(event) => {
-                event?.stopPropagation()
-                onDelete()
-              }}
-              onCancel={(event) => event?.stopPropagation()}
-            >
-              <Button
-                danger
-                size="small"
-                onClick={(event) => event.stopPropagation()}
-              >
-                Удалить
-              </Button>
-            </Popconfirm>
+          {canResume || canDelete ? (
+            <Space onClick={(event) => event.stopPropagation()}>
+              {canResume && onResume ? (
+                <Button size="small" onClick={() => onResume()}>
+                  Возобновить
+                </Button>
+              ) : null}
+              {canDelete && onDelete ? (
+                <Popconfirm
+                  title={DELETE_CONFIRM}
+                  onConfirm={(event) => {
+                    event?.stopPropagation()
+                    onDelete()
+                  }}
+                  onCancel={(event) => event?.stopPropagation()}
+                >
+                  <Button danger size="small">
+                    Удалить
+                  </Button>
+                </Popconfirm>
+              ) : null}
+            </Space>
           ) : null}
         </Space>
       </Space>

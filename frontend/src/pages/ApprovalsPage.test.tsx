@@ -132,6 +132,34 @@ describe('ApprovalsPage', () => {
     expect(getPPPending).toHaveBeenCalled()
   })
 
+  it('marks a resumed request and shows both comments', async () => {
+    getPPPending.mockResolvedValue({
+      data: {
+        status: 'success',
+        data: [
+          {
+            ...pendingRequest,
+            resumed: true,
+            rejection_comment: 'Нет сырья',
+            resume_comment: 'Снизили объём',
+          },
+        ],
+        meta: { page: 1, limit: 50, total: 1 },
+      },
+    })
+    render(
+      <MemoryRouter initialEntries={['/approvals/pp']}>
+        <ApprovalsPage />
+      </MemoryRouter>,
+    )
+    await waitFor(() => {
+      expect(screen.getByText('Повторно')).toBeTruthy()
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }))
+    expect(screen.getByText('Отказ: Нет сырья')).toBeTruthy()
+    expect(screen.getByText('Комментарий инициатора: Снизили объём')).toBeTruthy()
+  })
+
   it('opens approval modal with items', async () => {
     render(
       <MemoryRouter initialEntries={['/approvals/pp']}>

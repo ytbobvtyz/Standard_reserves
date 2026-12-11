@@ -13,8 +13,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { requestsApi } from '../api/requests'
 import { getApiErrorMessage } from '../api/client'
-import type { RequestListItem, RequestStatus, RequestType } from '../api/types'
+import type { RequestDetail, RequestListItem, RequestStatus, RequestType } from '../api/types'
 import { RequestCard } from '../components/requests/RequestCard'
+import { ResumeRequestModal } from '../components/requests/ResumeRequestModal'
 import { useAuthStore } from '../stores/auth'
 import { hasLogisticsAccess } from '../utils/roles'
 import { downloadBlob, filenameFromContentDisposition } from '../utils/download'
@@ -50,11 +51,21 @@ export function MyRequestsPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [exporting, setExporting] = useState(false)
   const [selectingAll, setSelectingAll] = useState(false)
+  const [resumeRequest, setResumeRequest] = useState<RequestDetail | null>(null)
   const selectionRequest = useRef(0)
   const limit = 10
   const canExport = user?.role === 'commercial' || hasLogisticsAccess(user?.role)
   const allSelected = total > 0 && selectedIds.length >= total
   const someSelected = selectedIds.length > 0 && !allSelected
+
+  const openResume = async (id: string) => {
+    try {
+      const { data } = await requestsApi.get(id)
+      setResumeRequest(data.data)
+    } catch (error) {
+      message.error(getApiErrorMessage(error, 'Не удалось открыть запрос'))
+    }
+  }
 
   const clearSelection = () => {
     selectionRequest.current += 1
@@ -247,6 +258,8 @@ export function MyRequestsPage() {
             Boolean(user && user.id === item.initiator.id && canDeleteByStatus(item.status))
           }
           onDelete={() => void remove(item.id)}
+          canResume={Boolean(item.can_resume)}
+          onResume={() => void openResume(item.id)}
           selected={selectedIds.includes(item.id)}
           onSelectedChange={
             canExport
@@ -266,6 +279,14 @@ export function MyRequestsPage() {
         total={total}
         onChange={setPage}
         hideOnSinglePage
+      />
+      <ResumeRequestModal
+        request={resumeRequest}
+        onClose={() => setResumeRequest(null)}
+        onDone={() => {
+          setResumeRequest(null)
+          void load()
+        }}
       />
     </Space>
   )

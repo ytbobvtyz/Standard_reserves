@@ -32,6 +32,7 @@ import {
   OverlappingNormativesNotice,
   SendNormativeModal,
 } from '../components/requests/OverlappingNormatives'
+import { ResumeRequestModal } from '../components/requests/ResumeRequestModal'
 import { StatusBadge } from '../components/common/StatusBadge'
 import { useAuthStore } from '../stores/auth'
 import { hasLogisticsAccess } from '../utils/roles'
@@ -66,17 +67,22 @@ const HISTORY_LABEL: Record<string, string> = {
   pp_reviewed: 'Рассмотрен ПП',
   economy_reviewed: 'Рассмотрен экономистом',
   executed: 'Исполнен',
+  resume: 'Возобновлён',
 }
 
 const FIELD_LABEL: Record<string, string> = {
   quantity_requested: 'Запрошенное количество',
   quantity_approved: 'Утвержденное количество',
   rejected: 'Отказ по строке',
+  withdrawn: 'Позиция снята',
 }
 
 function formatHistoryValue(fieldName: string, value: number | null): string {
   if (fieldName === 'rejected') {
     return value === 1 ? 'Отказ' : 'В согласовании'
+  }
+  if (fieldName === 'withdrawn') {
+    return value === 1 ? 'Снята' : 'В запросе'
   }
   if (value == null) {
     return '—'
@@ -102,6 +108,7 @@ export function RequestDetailPage() {
   const [exporting, setExporting] = useState(false)
   const [overlaps, setOverlaps] = useState<OverlappingRequestRef[]>([])
   const [sendOpen, setSendOpen] = useState(false)
+  const [resumeOpen, setResumeOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const load = useCallback(async () => {
@@ -319,6 +326,9 @@ export function RequestDetailPage() {
           ) : null}
           {canChangeActiveExpiry ? (
             <Button onClick={openExpiryModal}>Изменить дату</Button>
+          ) : null}
+          {request.can_resume ? (
+            <Button onClick={() => setResumeOpen(true)}>Возобновить</Button>
           ) : null}
           {canDelete ? (
             <Popconfirm title={DELETE_CONFIRM} onConfirm={() => void remove()}>
@@ -586,6 +596,14 @@ export function RequestDetailPage() {
           <Typography.Text type="secondary">{ACTIVE_EXPIRY_HINT}</Typography.Text>
         </Space>
       </Modal>
+      <ResumeRequestModal
+        request={resumeOpen ? request : null}
+        onClose={() => setResumeOpen(false)}
+        onDone={() => {
+          setResumeOpen(false)
+          void load()
+        }}
+      />
       <SendNormativeModal
         open={sendOpen}
         requests={overlaps}

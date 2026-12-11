@@ -12,6 +12,21 @@ def pallet_step_pcs(pallet_qty: int | None) -> Decimal:
     return Decimal(pallet_qty)
 
 
+def is_exact_pallet_multiple(
+    quantity: Decimal,
+    pallet_qty: int | None,
+    *,
+    unit: str = "шт",
+    weight_kg: Decimal | None = None,
+) -> bool:
+    if quantity <= 0:
+        return False
+    pieces = _to_pieces(quantity, unit, weight_kg)
+    if pieces <= 0:
+        return False
+    return pieces % pallet_step_pcs(pallet_qty) == 0
+
+
 def ceil_to_pallet(
     quantity: Decimal,
     pallet_qty: int | None,
