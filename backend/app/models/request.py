@@ -184,6 +184,7 @@ class Request(TimestampMixin, SoftDeleteMixin, Base):
 
     def live_items(self) -> list["RequestItem"]:
         return [item for item in self.items if item.deleted_at is None]
+
     normatives: Mapped[list["Normative"]] = relationship(
         "Normative",
         back_populates="request",

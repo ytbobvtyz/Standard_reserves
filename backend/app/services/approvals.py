@@ -349,8 +349,7 @@ async def _ensure_normatives(
     }
 
     items_by_key = {
-        (item.product_code, item.warehouse_code): item
-        for item in request.live_items()
+        (item.product_code, item.warehouse_code): item for item in request.live_items()
     }
 
     for (prod_code, wh_code), item in items_by_key.items():

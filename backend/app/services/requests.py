@@ -275,9 +275,7 @@ def _created_schema(
     )
 
 
-def to_list_item(
-    request: Request, viewer: User | None = None
-) -> RequestListItem:
+def to_list_item(request: Request, viewer: User | None = None) -> RequestListItem:
     lines = request.live_items()
     total = sum((item.quantity_requested for item in lines), Decimal("0"))
     return RequestListItem(

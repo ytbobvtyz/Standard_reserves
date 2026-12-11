@@ -344,9 +344,7 @@ async def test_resume_quantity_must_match_pallet_unless_unchanged(
         kept = await client.post(
             f"/api/v1/requests/{request_id}/resume",
             headers=auth_header(commercial_token),
-            json=_resume_body(
-                [_kept(catalog, product="first", quantity=int(ceiling))]
-            ),
+            json=_resume_body([_kept(catalog, product="first", quantity=int(ceiling))]),
         )
         assert kept.status_code == 200, kept.text
         await delete_request(request_id)

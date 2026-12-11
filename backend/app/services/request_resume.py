@@ -22,9 +22,7 @@ RESUME_EXPIRED_MESSAGE = (
 )
 RESUME_STAGE_USED_MESSAGE = "Повторное возобновление этого этапа недоступно"
 RESUME_KEEP_LINE_MESSAGE = "Должна остаться хотя бы одна позиция"
-RESUME_PP_LINE_MESSAGE = (
-    "Должна остаться хотя бы одна позиция, которую ПП не отклонило"
-)
+RESUME_PP_LINE_MESSAGE = "Должна остаться хотя бы одна позиция, которую ПП не отклонило"
 
 
 def rejecting_stage(request: Request) -> str | None:
