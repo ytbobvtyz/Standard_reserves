@@ -28,7 +28,7 @@ const STATUS_OPTIONS: Array<{ value: RequestStatus; label: string }> = [
   { value: 'active', label: 'Активен' },
   { value: 'approved', label: 'Согласован' },
   { value: 'rejected', label: 'Отклонен' },
-  { value: 'expired', label: 'Просрочен' },
+  { value: 'expired', label: 'Истёк' },
   { value: 'executed', label: 'Исполнен' },
 ]
 

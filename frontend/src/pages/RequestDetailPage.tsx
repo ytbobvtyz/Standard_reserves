@@ -68,6 +68,7 @@ const HISTORY_LABEL: Record<string, string> = {
   economy_reviewed: 'Рассмотрен экономистом',
   executed: 'Исполнен',
   resume: 'Возобновлён',
+  expired: 'Истёк',
 }
 
 const FIELD_LABEL: Record<string, string> = {

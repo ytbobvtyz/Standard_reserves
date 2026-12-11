@@ -12,4 +12,9 @@ describe('StatusBadge', () => {
     render(<StatusBadge status="pp_approved" />)
     expect(screen.getByText('Ожидает ПП')).toBeTruthy()
   })
+
+  it('renders an elapsed normative as expired', () => {
+    render(<StatusBadge status="expired" />)
+    expect(screen.getByText('Истёк')).toBeTruthy()
+  })
 })

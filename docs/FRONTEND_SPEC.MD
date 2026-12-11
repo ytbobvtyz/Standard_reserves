@@ -406,7 +406,7 @@ text
 
 **Компоненты:**
 - Список запросов с пагинацией
-- Фильтры: статус, тип, склад, клиент
+- Фильтры: статус, тип, склад, клиент. «Активен» — норматив ещё действует сегодня, включая день `expiry_date`. «Истёк» — срок уже прошёл, в том числе у запроса, который новый запрос закрыл досрочно (со следующего дня). Подпись бейджа и фильтра: «Истёк»
 - Поиск по ID или клиенту
 - Кнопка «Создать запрос» — **request_create** (`commercial`, `logistics`, `admin`)
 - Чекбокс у каждого запроса, чекбокс «Выбрать все» и кнопка «Выгрузить в Excel» — **request_export** (`commercial`, `logistics`, `admin`). «Выбрать все» отмечает или снимает все запросы текущего фильтра, включая другие страницы. Кнопка активна, когда выбран хотя бы один запрос. Файл `requests_export_YYYY-MM-DD.xlsx`, `POST /requests/export`
@@ -1181,7 +1181,7 @@ text
 <StatusBadge status="active" />         // 🟢 Активен
 <StatusBadge status="approved" />       // 🟢 Согласован (разовый)
 <StatusBadge status="rejected" />       // 🔴 Отклонен
-<StatusBadge status="expired" />        // ⚫ Истек
+<StatusBadge status="expired" />        // ⚫ Истёк
 <StatusBadge status="executed" />       // ✅ Исполнен
 4.2. DeficitIndicator
 tsx

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import APIError
+from app.models.event import Event
 from app.models.normative import Normative
 from app.models.object import Object
 from app.models.product import Product
@@ -50,6 +51,7 @@ from app.services.clients import require_client
 from app.services.coefficients import CoefficientSet, item_coefficient_fields
 from app.services.pallet import ceil_to_pallet
 from app.services.params import is_pallet_multiple_enabled, load_coefficient_set
+from app.services.request_expiry import expire_elapsed_requests
 from app.services.request_resume import can_resume_request
 
 VIEW_ALL_ROLES = {"pp", "economist", "logistics", "admin"}
@@ -76,7 +78,7 @@ REQUEST_STATUS_LABELS = {
     "active": "Активен",
     "approved": "Согласован",
     "rejected": "Отклонён",
-    "expired": "Просрочен",
+    "expired": "Истёк",
     "executed": "Исполнен",
 }
 REQUEST_TYPE_LABELS = {
@@ -310,6 +312,12 @@ def _loaded_decisions(request: Request) -> list[RequestDecision]:
     return list(request.decisions)
 
 
+def _loaded_events(request: Request) -> list[Event]:
+    if "events" in sa_inspect(request).unloaded:
+        return []
+    return list(request.events)
+
+
 def _history(request: Request) -> list[RequestHistoryEntry]:
     entries = [
         RequestHistoryEntry(
@@ -371,6 +379,18 @@ def _history(request: Request) -> list[RequestHistoryEntry]:
                     else None
                 ),
                 comment=request.comment_economy,
+            )
+        )
+    expired_moments = [
+        event.created_at
+        for event in _loaded_events(request)
+        if event.event_type == "normative_expired"
+    ]
+    if expired_moments:
+        entries.append(
+            RequestHistoryEntry(
+                timestamp=min(expired_moments),
+                action="expired",
             )
         )
     if request.executed_at:
@@ -479,6 +499,7 @@ DETAIL_OPTIONS = (
     selectinload(Request.economy_approver),
     selectinload(Request.executor),
     selectinload(Request.decisions).selectinload(RequestDecision.user),
+    selectinload(Request.events),
 )
 
 LIST_OPTIONS = (
@@ -798,6 +819,7 @@ async def export_requests_xlsx(
     user: User,
     request_ids: list[UUID],
 ) -> bytes:
+    await expire_elapsed_requests(db)
     if user.role not in EXPORT_ROLES:
         raise APIError(403, "FORBIDDEN", "Недостаточно прав")
     unique_ids = list(dict.fromkeys(request_ids))

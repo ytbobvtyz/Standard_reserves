@@ -8,7 +8,7 @@ const STATUS_MAP: Record<RequestStatus, { color: string; label: string }> = {
   active: { color: 'green', label: 'Активен' },
   approved: { color: 'green', label: 'Согласован' },
   rejected: { color: 'red', label: 'Отклонен' },
-  expired: { color: 'default', label: 'Истек' },
+  expired: { color: 'default', label: 'Истёк' },
   executed: { color: 'cyan', label: 'Исполнен' },
 }
 

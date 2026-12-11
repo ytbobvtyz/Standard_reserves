@@ -40,6 +40,7 @@ from app.services.activity import commit_activity
 from app.services.normative_dates import find_overlapping_requests
 from app.services.optimal_stock import calculate_optimal
 from app.services.params import load_coefficient_set
+from app.services.request_expiry import expire_elapsed_requests
 from app.services.request_resume import resume_request
 from app.services.requests import (
     LIST_OPTIONS,
@@ -160,6 +161,7 @@ async def list_requests(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedResponse[list[RequestListItem]]:
+    await expire_elapsed_requests(db)
     conditions = [Request.deleted_at.is_(None)]
     scoped_initiator = apply_own_requests_scope(current_user)
     if scoped_initiator is not None:
@@ -225,6 +227,7 @@ async def get_request(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SuccessResponse[RequestDetail]:
+    await expire_elapsed_requests(db)
     request = await get_visible_request(db, request_id, current_user)
     coeffs = await load_coefficient_set(db)
     return SuccessResponse(data=to_detail(request, coeffs, current_user))

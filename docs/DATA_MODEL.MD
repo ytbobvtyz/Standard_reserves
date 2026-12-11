@@ -1402,39 +1402,11 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 7.4. Автоматическое истечение нормативов
-sql
--- Функция для ежедневного обновления статуса expired
-CREATE OR REPLACE FUNCTION expire_normatives()
-RETURNS void AS $$
-BEGIN
-    -- Обновляем статус запросов
-    UPDATE requests
-    SET status = 'expired'
-    WHERE status = 'active'
-      AND expiry_date < CURRENT_DATE;
 
-    -- Мягко удаляем нормативы
-    UPDATE normatives
-    SET deleted_at = NOW()
-    WHERE deleted_at IS NULL
-      AND expiry_date < CURRENT_DATE;
+День `expiry_date` ещё действует. Со следующего календарного дня (`expiry_date` раньше сегодня, та же дата, что у чтения нормативов) чтение списка запросов, карточки и выгрузки переводит нормативный запрос из `active` в `expired` и один раз пишет событие `normative_expired`. Повторное чтение событие не дублирует. Разовые запросы не меняются. Строки `normatives` остаются: срез на дату по-прежнему находит их внутри `valid_from`…`expiry_date`.
 
-    -- Создаем события для агента
-    INSERT INTO events (event_type, request_id, payload)
-    SELECT 'normative_expired', id, jsonb_build_object(
-        'expiry_date', expiry_date,
-        'client_name', client_name
-    )
-    FROM requests
-    WHERE status = 'expired'
-      AND NOT EXISTS (
-          SELECT 1 FROM events
-          WHERE events.request_id = requests.id
-            AND events.event_type = 'normative_expired'
-            AND events.created_at > CURRENT_DATE - INTERVAL '1 day'
-      );
-END;
-$$ LANGUAGE plpgsql;
+Функция `expire_normatives()` из ранней миграции в этот переход не входит: она ещё помечала нормативы удалёнными. Её не вызывают.
+
 8. ВЬЮ ДЛЯ ЛОГИСТА
 
 Дашборд API (`GET /logistics/normative/dashboard`) **не** читает `deficit_view`. Расчёт выполняется в `app.services.logistics_normative.collect_deficit_rows`: для Excel-нормативов дополнительно проверяются `production_requests.status = 'active'` и `valid_from <= CURRENT_DATE`. Представление ниже — SQL-задел из ранних миграций (без `valid_from`).
@@ -1791,7 +1763,7 @@ GROUP BY warehouse_code, product_code;
 Покрытие в согласовании	✅ Три чтения: связанные артикулы, нормативы запрошенных кодов, отгрузки группы; месяцы считаются в интерфейсе, границы — в `params` (LOG-055)
 Таблица events	✅ Агент логиста и журнал действий `GET /admin/audit` (роль `admin`)
 Таблица request_item_history	✅ История изменений
-Функция expire_normatives()	✅ Нужна с первого дня
+Истечение запроса (`active` → `expired`)	✅ При чтении списка, карточки и выгрузки. Строки `normatives` не удаляются
 Функция get_related_products()	✅ Для расчета по цепочке артикулов
 Коэффициент удаленности	✅ `objects.long_distance`: false → ×1, true → ×1,5
 Таблицы production_requests / production_request_items	✅ Excel-загрузка нормативов (роли pp, economist, logistics, admin)

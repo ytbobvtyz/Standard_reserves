@@ -391,6 +391,8 @@ text
 Authorization: Bearer <token>
 Права: любой авторизованный. `pp`, `economist`, `logistics`, `admin` видят все неудалённые (`VIEW_ALL_ROLES`). `commercial` и `guest` — только свои (`initiator_id = current_user.id`); параметр `initiator_id` у них игнорируется.
 
+Перед выборкой сервер переводит нормативные запросы из `active` в `expired`, если `expiry_date` раньше сегодняшнего дня. День `expiry_date` ещё отдаётся как `active`. Фильтр `status=active` после этого не содержит истёкшие, `status=expired` их возвращает. На каждый такой запрос один раз пишется событие `normative_expired`. Строки `normatives` не удаляются. Разовые запросы не меняются. То же чтение выполняется перед карточкой (`GET /requests/{id}`) и выгрузкой (`POST /requests/export`). В истории карточки появляется действие `expired`.
+
 Query параметры:
 
 Параметр	Тип	Описание	Пример
@@ -592,7 +594,7 @@ Authorization: Bearer <token>
 - `pp_approved` ✅
 - `economy_check` ✅
 - `rejected` ✅ (можно удалить отклонённый запрос)
-- `expired` ✅ (можно удалить просроченный запрос)
+- `expired` ✅ (можно удалить истёкший запрос)
 
 **Статусы, НЕ доступные для удаления:**
 - `active` ❌ (норматив создан)
