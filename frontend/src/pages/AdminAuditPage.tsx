@@ -43,6 +43,7 @@ const EVENT_TYPE_LABEL: Record<string, string> = {
   request_rejected: 'Отклонение запроса',
   request_deleted: 'Удаление запроса',
   request_expiry_changed: 'Изменение даты норматива',
+  request_resumed: 'Возобновление запроса',
   balances_uploaded: 'Загрузка остатков',
   actual_shipments_uploaded: 'Загрузка реализации',
   production_request_uploaded: 'Загрузка партии нормативов',

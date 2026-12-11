@@ -830,6 +830,33 @@ comment	TEXT	❌	Комментарий
 
 Отказ всего запроса (`action = reject`) добавляет на каждую ещё не отказанную живую позицию строку `rejected` со значениями 0 → 1 и комментарием отказа. `request_items.rejected` при этом не меняется. Позиция, уже отказанная в этом же действии, второй строки не получает.
 
+4.4. request_decisions — Журнал решений по запросу
+
+Один ряд на утверждение, отказ или возобновление. Следующий круг не затирает предыдущий. Последние комментарии этапа по-прежнему лежат в `comment_pp` и `comment_economy`. История карточки читает эти ряды.
+
+sql
+CREATE TABLE request_decisions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    request_id UUID NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+    stage VARCHAR(20) NOT NULL CHECK (stage IN ('pp', 'economy')),
+    action VARCHAR(20) NOT NULL CHECK (action IN ('approve', 'reject', 'edit', 'resume')),
+    user_id UUID NOT NULL REFERENCES users(id),
+    comment TEXT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_request_decisions_request_id ON request_decisions(request_id);
+Поля:
+
+Поле	Тип	Обязательное	Описание
+id	UUID	✅	Идентификатор (PK)
+request_id	UUID	✅	Запрос → requests.id (ON DELETE CASCADE)
+stage	VARCHAR(20)	✅	pp / economy
+action	VARCHAR(20)	✅	approve / reject / edit / resume. API пишет approve, reject и resume
+user_id	UUID	✅	Кто выполнил действие → users.id
+comment	TEXT	❌	Комментарий этого круга
+created_at	TIMESTAMP	✅	Момент решения
+
 5. ТАБЛИЦЫ ДЛЯ БИЗНЕС-ЛОГИКИ
 5.1. normatives — Активные нормативы
 Записывается после утверждения коммерческого запроса или после загрузки Excel-партии. На одном складе и артикуле может быть несколько нормативов под разных клиентов.
@@ -1227,7 +1254,7 @@ deleted_at	TIMESTAMP	❌	Soft delete (в списке скрыто)
 
 6. ТАБЛИЦА ДЛЯ БУДУЩЕГО АГЕНТА
 6.1. events — События агента и журнал действий
-Та же таблица обслуживает будущего агента логиста и `GET /admin/audit`. Чтения (GET) и выход не пишутся. Успешный вход пишется как `user_logged_in`. Неудачный вход и обновление токена не пишутся. Смена срока активного норматива (`PATCH /requests/{id}/expiry-date`, все роли кроме `guest`) пишется как `request_expiry_changed`: в `details` лежат `old_expiry_date` и `expiry_date`. Подпись объекта (`entity_label`) собирается на бэкенде в момент действия и кладётся в `details.label`, чтобы карточка оставалась читаемой после удаления. У запросов нет порядкового номера: подпись имеет вид `Запрос (ООО Ромашка)`. У продукта и объекта первичный ключ — целочисленный `code`, поэтому `entity_id` для них пустой, а код лежит в `details.code`.
+Та же таблица обслуживает будущего агента логиста и `GET /admin/audit`. Чтения (GET) и выход не пишутся. Успешный вход пишется как `user_logged_in`. Неудачный вход и обновление токена не пишутся. Смена срока активного норматива (`PATCH /requests/{id}/expiry-date`, все роли кроме `guest`) пишется как `request_expiry_changed`: в `details` лежат `old_expiry_date` и `expiry_date`. Подпись объекта (`entity_label`) собирается на бэкенде в момент действия и кладётся в `details.label`, чтобы карточка оставалась читаемой после удаления. У запросов нет порядкового номера: подпись имеет вид `Запрос (ООО Ромашка)`. Возобновление пишет `request_resumed`. Перевод норматива из `active` в `expired` при чтении списка, карточки или выгрузки пишет `normative_expired` один раз: `user_id` пустой, в `details` есть `expiry_date`. У продукта и объекта первичный ключ — целочисленный `code`, поэтому `entity_id` для них пустой, а код лежит в `details.code`.
 
 sql
 CREATE TABLE events (
@@ -1239,6 +1266,7 @@ CREATE TABLE events (
         'request_rejected',
         'request_deleted',
         'request_expiry_changed',
+        'request_resumed',
         'normative_active',
         'normative_expired',
         'deficit_detected',

@@ -703,7 +703,7 @@ json
     ]
 }
 
-Response (200): файл `.xlsx` (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), имя `requests_export_YYYY-MM-DD.xlsx`. Один лист «Запросы». Строка — позиция запроса. Колонки: ID запроса, Статус, Клиент, Тип, Дата создания, Срок действия, Артикул, Название, Склад, Количество запрошено, Количество утверждено, Единица, Комментарий. Комментарий позиции; если его нет — комментарий инициатора.
+Response (200): файл `.xlsx` (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), имя `requests_export_YYYY-MM-DD.xlsx`. Перед сборкой файла действует то же истечение, что у списка. Один лист «Запросы». Строка — позиция запроса. Колонки: ID запроса, Статус, Клиент, Тип, Дата создания, Срок действия, Артикул, Название, Склад, Количество запрошено, Количество утверждено, Единица, Комментарий. «Статус» — подпись бейджа; для истёкшего норматива это «Истёк». Комментарий позиции; если его нет — комментарий инициатора.
 
 Errors:
 
@@ -828,6 +828,9 @@ json
                     ]
                 }
             ],
+            "resumed": false,
+            "rejection_comment": null,
+            "resume_comment": null,
             "created_at": "2026-08-18T09:00:00Z"
         }
     ],
@@ -985,6 +988,8 @@ json
     "action": "reject",
     "comment": "Хранение экономически нецелесообразно"
 }
+
+Запись в `request_item_history` та же, что у отказа ПП: по строке на каждую ещё не отказанную позицию, признак `rejected` у позиции не включается.
 Response (нормативный, утвержден):
 
 json
@@ -3231,6 +3236,8 @@ Headers:
 
 text
 Authorization: Bearer <token>
+Одна строка на записанное изменение позиции, включая снятые при возобновлении. `product_code`, `product_name`, `warehouse_code`, `warehouse_name` называют позицию. `field_name`: `quantity_requested`, `quantity_approved`, `rejected`, `withdrawn`. Для `rejected` и `withdrawn` значения 0 и 1. Строка количества есть только если число изменилось. Отказ всего запроса добавляет `rejected` 0 → 1 на каждую позицию, которая ещё не была отказана. `changed_by.role` — роль автора (`pp`, `economist`, `commercial` и остальные).
+
 Response (200):
 
 json
