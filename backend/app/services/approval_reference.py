@@ -7,6 +7,9 @@ cover are calculated in the UI.
 
 Normatives stay on the requested article. Sales totals add the related
 articles found by the same walk as get_related_products.
+
+Available stock is the logistics «Доступно» cell for the line warehouse.
+The total adds the same cell for each related article on that warehouse.
 """
 
 from collections import defaultdict
@@ -19,11 +22,13 @@ from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.actual_shipment import ActualShipment
+from app.models.available_balance import AvailableBalance
 from app.models.normative import Normative
 from app.models.object import Object
 from app.models.product import Product
 from app.schemas.approval import ApprovalItemCoverage, ApprovalRelatedProduct
 from app.services.client_groups import baskets_for
+from app.services.logistics_normative import available_in_unit, quantize_stock
 from app.services.normatives import normative_active_on
 from app.services.optimal_stock import (
     KG_IN_TON,
@@ -59,6 +64,8 @@ class ItemReference:
     avg_sales_product_all_warehouses_related: Decimal
     related_products: list[ApprovalRelatedProduct]
     sibling_nz: Decimal | None = None
+    available_total: Decimal = Decimal("0")
+    available_related: Decimal = Decimal("0")
 
 
 @dataclass
@@ -145,6 +152,8 @@ def empty_item_reference() -> ItemReference:
         avg_sales_product_all_warehouses_total=zero,
         avg_sales_product_all_warehouses_related=zero,
         related_products=[],
+        available_total=zero,
+        available_related=zero,
     )
 
 
@@ -205,6 +214,8 @@ async def load_item_references(
     shipment_codes = set(product_codes)
     for related in related_map.values():
         shipment_codes.update(code for code, _name in related)
+    stock_weights = await _load_product_weights(db, sorted(shipment_codes))
+    stock_balances = await _load_available_balances(db, sorted(shipment_codes))
     # Normatives stay on the requested article. Shipments include the group.
     normative_rows = await _load_normative_groups(db, product_codes, reference_day)
     shipment_rows = await _load_shipment_months(
@@ -288,6 +299,31 @@ async def load_item_references(
         product_related = _sum_series(
             [product_sales.get(code) for code in related_codes]
         )
+        own_available = _available_on_warehouse(
+            stock_balances,
+            stock_weights,
+            key.warehouse_code,
+            key.product_code,
+            key.unit,
+        )
+        related_available_rows = [
+            (
+                code,
+                name,
+                _available_on_warehouse(
+                    stock_balances,
+                    stock_weights,
+                    key.warehouse_code,
+                    code,
+                    key.unit,
+                ),
+            )
+            for code, name in related
+        ]
+        related_available = _sum_stock(
+            [amount for _code, _name, amount in related_available_rows],
+            key.unit,
+        )
 
         loaded[key] = ItemReference(
             coverage=ApprovalItemCoverage(
@@ -354,12 +390,73 @@ async def load_item_references(
                         key.unit,
                         key.weight_kg,
                     ),
+                    available=amount,
                 )
-                for code, name in related
+                for code, name, amount in related_available_rows
             ],
             sibling_nz=sibling_nz,
+            available_total=_sum_stock([own_available, related_available], key.unit),
+            available_related=related_available,
         )
     return loaded
+
+
+def _available_on_warehouse(
+    balances: dict[tuple[int, int], tuple[Decimal, str]],
+    weights: dict[int, Decimal],
+    warehouse_code: int,
+    product_code: int,
+    unit: str,
+) -> Decimal:
+    row = balances.get((warehouse_code, product_code))
+    if row is None:
+        return Decimal("0")
+    quantity, stock_unit = row
+    return available_in_unit(
+        quantity,
+        stock_unit,
+        weights.get(product_code, Decimal("0")),
+        unit,
+    )
+
+
+def _sum_stock(parts: list[Decimal], unit: str) -> Decimal:
+    return quantize_stock(sum(parts, Decimal("0")), unit)
+
+
+async def _load_product_weights(
+    db: AsyncSession,
+    product_codes: list[int],
+) -> dict[int, Decimal]:
+    if not product_codes:
+        return {}
+    rows = await db.execute(
+        select(Product.code, Product.weight_kg).where(
+            Product.code.in_(product_codes),
+            Product.deleted_at.is_(None),
+        )
+    )
+    return {code: Decimal(weight or 0) for code, weight in rows.all()}
+
+
+async def _load_available_balances(
+    db: AsyncSession,
+    product_codes: list[int],
+) -> dict[tuple[int, int], tuple[Decimal, str]]:
+    if not product_codes:
+        return {}
+    rows = await db.execute(
+        select(
+            AvailableBalance.warehouse_code,
+            AvailableBalance.product_code,
+            AvailableBalance.available,
+            AvailableBalance.unit,
+        ).where(AvailableBalance.product_code.in_(product_codes))
+    )
+    return {
+        (warehouse_code, product_code): (Decimal(available), unit)
+        for warehouse_code, product_code, available, unit in rows.all()
+    }
 
 
 async def _load_normative_groups(

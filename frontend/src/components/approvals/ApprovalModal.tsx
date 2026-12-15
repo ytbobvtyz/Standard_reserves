@@ -40,7 +40,7 @@ import {
   stockAfterApproval,
   type CoverageThresholds,
 } from '../../utils/coverage'
-import { relatedProductsTooltip } from '../../utils/relatedSales'
+import { formatAvailable, relatedProductsTooltip } from '../../utils/relatedSales'
 import { categoryLabel } from '../../utils/requirement'
 
 const TYPE_LABEL: Record<RequestType, string> = {
@@ -69,6 +69,13 @@ function hasRelatedClientSales(record: EditableItem): boolean {
 
 function hasRelatedWarehouseSales(record: EditableItem): boolean {
   return (record.avg_sales_product_warehouse_related ?? 0) > 0
+}
+
+function hasRelatedAvailable(record: EditableItem): boolean {
+  if ((record.available_related ?? 0) !== 0) {
+    return true
+  }
+  return (record.related_products ?? []).some((item) => (item.available ?? 0) !== 0)
 }
 
 interface EditableItem extends ApprovalPendingItem {
@@ -513,6 +520,41 @@ export function ApprovalModal({
                   request && showsCurrentNormative(request)
                     ? formatQuantity(record.coverage?.existing_nz, record.unit)
                     : '—',
+              },
+              {
+                title: 'Доступно',
+                width: 96,
+                onCell: (record: EditableItem) =>
+                  hasRelatedAvailable(record)
+                    ? { className: 'approval-related-sales' }
+                    : {},
+                render: (_: unknown, record: EditableItem) => {
+                  const available = record.available_total ?? 0
+                  return (
+                    <Tooltip
+                      title={
+                        <span style={{ whiteSpace: 'pre-line' }}>
+                          {relatedProductsTooltip(
+                            record.related_products,
+                            'available',
+                            record.unit,
+                          )}
+                        </span>
+                      }
+                    >
+                      <span
+                        className="approval-sales-value"
+                        style={
+                          available < 0
+                            ? { color: '#cf1322', fontWeight: 600 }
+                            : undefined
+                        }
+                      >
+                        {formatAvailable(available, record.unit)}
+                      </span>
+                    </Tooltip>
+                  )
+                },
               },
               {
                 title: 'Покрытие',

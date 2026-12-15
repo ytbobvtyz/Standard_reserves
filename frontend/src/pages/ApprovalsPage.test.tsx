@@ -33,6 +33,8 @@ const pendingRequest: ApprovalPendingRequest = {
         product_monthly_sales: 5000,
       },
       avg_sales_client_related: 40,
+      available_total: 700,
+      available_related: 600,
       related_products: [
         {
           code: 10002,
@@ -40,6 +42,7 @@ const pendingRequest: ApprovalPendingRequest = {
           avg_sales: 40,
           avg_sales_warehouse: 0,
           avg_sales_all_warehouses: 0,
+          available: 600,
         },
       ],
     },
@@ -191,6 +194,10 @@ describe('ApprovalsPage', () => {
     expect(screen.getAllByText('Кол-во паллет').length).toBeGreaterThan(0)
     expect(screen.getByText('20.83')).toBeTruthy()
     expect(screen.getAllByText('Текущий НЗ').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Доступно').length).toBeGreaterThan(0)
+    expect(screen.getByText('700').closest('td')?.className).toContain(
+      'approval-related-sales',
+    )
     expect(screen.getByText('100').closest('td')?.className).toContain(
       'approval-related-sales',
     )

@@ -41,6 +41,7 @@ class ApprovalRelatedProduct(BaseModel):
     avg_sales: DecimalNumber = Decimal("0")
     avg_sales_warehouse: DecimalNumber = Decimal("0")
     avg_sales_all_warehouses: DecimalNumber = Decimal("0")
+    available: DecimalNumber = Decimal("0")
 
 
 class ApprovalPendingItem(BaseModel):
@@ -68,6 +69,8 @@ class ApprovalPendingItem(BaseModel):
     avg_sales_product_all_warehouses_related: DecimalNumber = Decimal("0")
     related_products: list[ApprovalRelatedProduct] = Field(default_factory=list)
     sibling_nz: DecimalNumber | None = None
+    available_total: DecimalNumber = Decimal("0")
+    available_related: DecimalNumber = Decimal("0")
 
 
 class ApprovalPendingRequest(BaseModel):

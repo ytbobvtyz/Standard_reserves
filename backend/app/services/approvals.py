@@ -123,6 +123,8 @@ def to_pending(
                 ),
                 related_products=reference.related_products,
                 sibling_nz=reference.sibling_nz,
+                available_total=reference.available_total,
+                available_related=reference.available_related,
             )
         )
     resumed, rejection_comment, resume_comment = resumed_queue_fields(request)

@@ -86,9 +86,38 @@ class DeficitRow:
     default_plant_name: str | None = None
 
 
-def _quantize(value: Decimal, unit: Unit) -> Decimal:
+def quantize_stock(value: Decimal, unit: str) -> Decimal:
+    """Round a stock figure the way the logistics table shows it.
+
+    Tons keep six decimal places. Pieces, kilograms and every other unit
+    keep two.
+    """
     step = Decimal("0.000001") if unit == "т" else Decimal("0.01")
-    return value.quantize(step, rounding=ROUND_HALF_UP)
+    return Decimal(value).quantize(step, rounding=ROUND_HALF_UP)
+
+
+def _quantize(value: Decimal, unit: Unit) -> Decimal:
+    return quantize_stock(value, unit)
+
+
+def available_in_unit(
+    quantity: Decimal,
+    stock_unit: str,
+    weight_kg: Decimal,
+    unit: str,
+) -> Decimal:
+    """One logistics «Доступно» cell, converted into ``unit``.
+
+    ``шт`` and ``т`` are the logistics display units. ``кг`` is the same
+    mass for a request line, which logistics does not offer as a switch.
+    """
+    weight = Decimal(weight_kg)
+    pieces = to_pieces(Decimal(quantity), stock_unit, weight)
+    if unit == "кг":
+        mass = pieces * weight if weight > 0 else Decimal("0")
+        return quantize_stock(mass, unit)
+    display: Unit = "т" if unit == "т" else "шт"
+    return quantize_stock(from_pieces(pieces, display, weight), display)
 
 
 def _normalize_stock_unit(unit: str | None) -> str:

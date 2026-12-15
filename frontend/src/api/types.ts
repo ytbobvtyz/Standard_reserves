@@ -285,6 +285,7 @@ export interface ApprovalRelatedProduct {
   avg_sales: number
   avg_sales_warehouse: number
   avg_sales_all_warehouses: number
+  available?: number
 }
 
 export interface ApprovalPendingItem {
@@ -312,6 +313,8 @@ export interface ApprovalPendingItem {
   avg_sales_product_all_warehouses_related?: number | null
   related_products?: ApprovalRelatedProduct[]
   sibling_nz?: number | null
+  available_total?: number | null
+  available_related?: number | null
 }
 
 export interface OverlappingRequestRef {

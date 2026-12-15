@@ -8,6 +8,7 @@ from sqlalchemy import delete, event, select, text
 
 from app.core.database import AsyncSessionLocal
 from app.models.actual_shipment import ActualShipment
+from app.models.available_balance import AvailableBalance
 from app.models.normative import Normative
 from app.models.object import Object
 from app.models.product import Product
@@ -649,6 +650,34 @@ async def test_pending_sales_include_related_articles(
                         shipment_date=_day(starts[5]),
                         loading_point=POINT_OTHER,
                     ),
+                    AvailableBalance(
+                        warehouse_code=warehouse,
+                        product_code=GROUP_PRODUCT,
+                        available=Decimal("500"),
+                        unit="кг",
+                        source="manual",
+                    ),
+                    AvailableBalance(
+                        warehouse_code=warehouse,
+                        product_code=RELATED_PRODUCT,
+                        available=Decimal("200"),
+                        unit="шт",
+                        source="manual",
+                    ),
+                    AvailableBalance(
+                        warehouse_code=other_warehouse,
+                        product_code=RELATED_PRODUCT,
+                        available=Decimal("999"),
+                        unit="кг",
+                        source="manual",
+                    ),
+                    AvailableBalance(
+                        warehouse_code=warehouse,
+                        product_code=LONE_PRODUCT,
+                        available=Decimal("-4"),
+                        unit="шт",
+                        source="manual",
+                    ),
                 ]
             )
             await session.commit()
@@ -710,10 +739,15 @@ async def test_pending_sales_include_related_articles(
                 "avg_sales": pytest.approx(0.12),
                 "avg_sales_warehouse": pytest.approx(0.15),
                 "avg_sales_all_warehouses": pytest.approx(0.21),
+                "available": pytest.approx(0.2),
             }
         ]
+        assert group["available_total"] == pytest.approx(0.7)
+        assert group["available_related"] == pytest.approx(0.2)
 
         assert lone["related_products"] == []
+        assert lone["available_total"] == pytest.approx(-0.004)
+        assert lone["available_related"] == 0
         assert lone["avg_sales_client_total"] == 0
         assert lone["avg_sales_client_related"] == 0
         assert lone["avg_sales_product_warehouse_total"] == 0
@@ -743,12 +777,19 @@ async def test_pending_sales_include_related_articles(
         )
         assert economy_group["avg_sales_client_total"] == pytest.approx(0.42)
         assert economy_group["avg_sales_client_related"] == pytest.approx(0.12)
+        assert economy_group["available_total"] == pytest.approx(0.7)
+        assert economy_group["available_related"] == pytest.approx(0.2)
         assert economy_group["coverage"]["existing_nz"] == pytest.approx(0.5)
     finally:
         for request_id in request_ids:
             await delete_request(request_id)
         async with AsyncSessionLocal() as session:
             codes = [GROUP_PRODUCT, RELATED_PRODUCT, LONE_PRODUCT]
+            await session.execute(
+                delete(AvailableBalance).where(
+                    AvailableBalance.product_code.in_(codes)
+                )
+            )
             await session.execute(
                 delete(ActualShipment).where(ActualShipment.product_code.in_(codes))
             )

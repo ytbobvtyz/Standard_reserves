@@ -25,6 +25,7 @@ from app.services.logistics_normative import (
     _parse_int_cell,
     _parse_quantity,
     _parse_warehouse_code,
+    available_in_unit,
 )
 from tests.conftest import AuthUser, auth_header, delete_request, login_token
 
@@ -347,6 +348,20 @@ async def test_dashboard_requirement_recalculates_after_coeff_change(
     assert item_after["normative_quantity"] == 1000
     assert item_after["requirement"] == 2000
     assert item_after["deficit"] == 1400
+
+
+def test_available_in_unit_matches_logistics_column() -> None:
+    assert available_in_unit(Decimal("100"), "шт", Decimal("0.25"), "т") == Decimal(
+        "0.025"
+    )
+    assert available_in_unit(Decimal("2"), "т", Decimal("0.5"), "т") == Decimal("2")
+    assert available_in_unit(Decimal("2000"), "КГ", Decimal("0.5"), "т") == Decimal("2")
+    assert available_in_unit(Decimal("2"), "т", Decimal("0.5"), "шт") == Decimal("4000")
+    assert available_in_unit(Decimal("100"), "шт", Decimal("0.25"), "кг") == Decimal(
+        "25"
+    )
+    assert available_in_unit(Decimal("-3"), "шт", Decimal("1"), "шт") == Decimal("-3")
+    assert available_in_unit(Decimal("10"), "кг", Decimal("0"), "т") == Decimal("0")
 
 
 def test_calculate_requirement_factors() -> None:

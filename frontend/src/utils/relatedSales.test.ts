@@ -43,4 +43,23 @@ describe('relatedProductsTooltip', () => {
       ].join('\n'),
     )
   })
+
+  it('lists available stock in the logistics format', () => {
+    expect(
+      relatedProductsTooltip(
+        [
+          {
+            code: 10002,
+            name: 'Подшипник старый',
+            avg_sales: 0,
+            avg_sales_warehouse: 0,
+            avg_sales_all_warehouses: 0,
+            available: 600,
+          },
+        ],
+        'available',
+        'шт',
+      ),
+    ).toBe(['Связанные артикулы:', '• 10002 — Подшипник старый: 600'].join('\n'))
+  })
 })
