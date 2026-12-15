@@ -125,7 +125,9 @@ async def test_reference_batch_query_count(db_ready: None) -> None:
                 ReferenceKey(uuid4(), 10002, 2001, "шт", Decimal("2.5")),
             ]
             loaded = await load_item_references(session, keys + keys[:1])
-            assert count["n"] == 4
+            # Baskets, related articles, weights, balances, normatives, shipments.
+            # Duplicate keys stay inside those six batches.
+            assert count["n"] == 6
             assert set(loaded) == set(keys)
         finally:
             event.remove(bind, "before_cursor_execute", bump)
