@@ -11,6 +11,7 @@ import {
   YAxis,
 } from 'recharts'
 import type { StockDynamicsData } from '../../api/types'
+import { useScrollChartToLatest } from './chartScroll'
 import {
   STOCK_ACTUAL_COLOR,
   STOCK_AVAILABLE_COLOR,
@@ -60,10 +61,14 @@ export function StockDynamicsChart({
   granularity,
   showFullStock = false,
 }: StockDynamicsChartProps) {
-  if (!data) {
+  const model = data ? buildStockChartModel(data) : null
+  const visible = Boolean(model?.hasNormative)
+  const scrollRef = useScrollChartToLatest(
+    `${granularity}:${model?.rows.length ?? 0}:${visible}`,
+  )
+  if (!data || !model) {
     return null
   }
-  const model = buildStockChartModel(data)
   if (!model.hasNormative) {
     return <Empty description="Нет данных за период" />
   }
@@ -74,7 +79,7 @@ export function StockDynamicsChart({
 
   return (
     <>
-      <div className="trend-chart-scroll">
+      <div className="trend-chart-scroll" ref={scrollRef}>
         <div style={{ width: chartWidth, minWidth: '100%', height: 380 }}>
           <ResponsiveContainer>
             <ComposedChart data={model.rows}>

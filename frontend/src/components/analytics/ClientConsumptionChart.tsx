@@ -11,6 +11,7 @@ import {
   YAxis,
 } from 'recharts'
 import type { ClientAnalyticsChart } from '../../api/types'
+import { useScrollChartToLatest } from './chartScroll'
 import {
   STOCK_ACTUAL_COLOR,
   STOCK_NORMATIVE_COLOR,
@@ -27,21 +28,23 @@ export function ClientConsumptionChart({
   data: ClientAnalyticsChart
   granularity: StockGranularity
 }) {
-  if (!clientChartHasData(data.normative, data.actual)) {
-    return <Empty description="Нет данных за период" />
-  }
   const rows = data.dates.map((date, index) => ({
     date,
     normative: data.normative[index] ?? null,
     actual: data.actual[index] ?? null,
   }))
+  const visible = clientChartHasData(data.normative, data.actual)
+  const scrollRef = useScrollChartToLatest(`${granularity}:${rows.length}:${visible}`)
+  if (!visible) {
+    return <Empty description="Нет данных за период" />
+  }
   const showNormative = data.normative.some((value) => value != null)
   const showActual = data.actual.some((value) => value != null)
   const chartWidth = Math.max(rows.length * 48, 560)
 
   return (
     <>
-      <div className="trend-chart-scroll">
+      <div className="trend-chart-scroll" ref={scrollRef}>
         <div style={{ width: chartWidth, minWidth: '100%', height: 380 }}>
           <ResponsiveContainer>
             <ComposedChart data={rows}>
