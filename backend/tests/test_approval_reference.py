@@ -786,9 +786,7 @@ async def test_pending_sales_include_related_articles(
         async with AsyncSessionLocal() as session:
             codes = [GROUP_PRODUCT, RELATED_PRODUCT, LONE_PRODUCT]
             await session.execute(
-                delete(AvailableBalance).where(
-                    AvailableBalance.product_code.in_(codes)
-                )
+                delete(AvailableBalance).where(AvailableBalance.product_code.in_(codes))
             )
             await session.execute(
                 delete(ActualShipment).where(ActualShipment.product_code.in_(codes))
