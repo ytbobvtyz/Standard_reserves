@@ -47,6 +47,10 @@ class ActualShipmentUploadResult(BaseModel):
     valid_rows: int
     inserted: int
     skipped_rows: int
+    rows_without_order: int
+    updated_orders: int
+    unchanged_orders: int
+    updated_order_numbers: list[str]
     errors: int
     message: str
     preview: list[ActualShipmentPreviewRow]

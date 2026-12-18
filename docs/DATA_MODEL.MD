@@ -1191,7 +1191,7 @@ deleted_at	TIMESTAMP	❌	Дата удаления (soft delete)
 
 5.6. actual_shipments — Фактическая реализация
 
-Строка отгрузки клиенту. Загружается из Excel (`POST /logistics/actual-shipments/upload`) ролями `pp`, `economist`, `logistics`. Без `confirm=true` файл только проверяется. Подтверждение добавляет строки, не заменяя уже сохранённые. `deleted_at` есть в схеме; HTTP-удаления нет, список его не показывает.
+Строка отгрузки клиенту. Загружается из Excel (`POST /logistics/actual-shipments/upload`) ролями `pp`, `economist`, `logistics`, `admin`. Без `confirm=true` файл только проверяется. Подтверждение вставляет новые транспортные заказы. Если у номера изменился набор «артикул + вес нетто», прежние живые строки получают `deleted_at`, а строки файла пишутся вместо них. Совпавший набор повторно не пишется. Строка без номера транспортного заказа не сохраняется. Заказы, которых нет в файле, не меняются. Список строки с `deleted_at` не показывает. Отдельного HTTP-удаления нет.
 
 sql
 CREATE TABLE actual_shipments (
@@ -1215,6 +1215,7 @@ CREATE INDEX idx_actual_shipments_product ON actual_shipments (product_code);
 CREATE INDEX idx_actual_shipments_date ON actual_shipments (shipment_date);
 CREATE INDEX idx_actual_shipments_client_date ON actual_shipments (client_id, shipment_date);
 CREATE INDEX idx_actual_shipments_loading_point ON actual_shipments (loading_point);
+CREATE INDEX idx_actual_shipments_invoice ON actual_shipments (invoice_number);
 
 Поля:
 
@@ -1226,12 +1227,12 @@ quantity	DECIMAL(12,2)	✅	Вес нетто в килограммах, боль
 unit	VARCHAR(10)	✅	Для новых строк всегда кг. Старые строки могут хранить шт / т
 shipment_date	DATE	✅	Дата фактического ОМ
 loading_point	VARCHAR(10)	✅	Код пункта отгрузки из ERP. По нему позже определяется склад
-invoice_number	VARCHAR(25)	❌	Транспортный заказ
+invoice_number	VARCHAR(25)	❌	Транспортный заказ. Ключ сверки при загрузке. Пустое значение допустимо у старых строк; новая загрузка такие строки не создаёт
 route	VARCHAR(50)	❌	Описание маршрута
 uploaded_by	UUID	❌	Кто подтвердил загрузку → users.id
 created_at	TIMESTAMP	✅	Дата создания
 updated_at	TIMESTAMP	✅	Дата обновления
-deleted_at	TIMESTAMP	❌	Soft delete (в списке скрыто)
+deleted_at	TIMESTAMP	❌	Soft delete. Проставляется, когда загрузка заменяет транспортный заказ. В списке и в расчётах строка скрыта
 
 Окно согласования считает по этой таблице среднемесячную реализацию за предыдущие 6 календарных месяцев (текущий месяц не входит), тем же правилом, что расчёт оптимального запаса. Паллетный порог не применяется. Склад берётся из активного неудалённого `objects.loading_point`. Поля `coverage` остаются тремя срезами запрошенного артикула: клиент + артикул + склад, артикул + склад по всем клиентам, артикул по всем таким складам. Делитель покрытия в интерфейсе — сумма клиента по запрошенному артикулу и связанным с этого склада. Формулы и перевод в единицу позиции — в API, раздел 4.1.
 
@@ -1705,6 +1706,7 @@ EXECUTE FUNCTION trigger_create_normative();
 | 40 | `0040_outbound_delivery.py` | `movement_lines.outbound_delivery` — «Исх. поставка» |
 | 41 | `0041_collection_lead_time.py` | `params.collection_ideal_days`, `collection_normal_days`, `collection_breach_days`; `movement_lines.collection_date` |
 | 42 | `0042_request_resume.py` | Возврат отклонённого норматива: счётчики этапов, `request_items.deleted_at` и `pp_rejected`, журнал `request_decisions`, событие `request_resumed` |
+| 43 | `0043_actual_shipments_invoice_idx.py` | Индекс `actual_shipments.invoice_number` |
 
 Таблица `clients` в ER-диаграмме выше не повторяется. Поля, связи и правило группы — `docs/CLIENTS_SPEC.MD` §2. Слово «группа» там — несколько юрлиц на одной карточке. «Группа артикулов» на дашборде логиста — это `parent_code` / `children_code`, другая сущность.
 

@@ -42,6 +42,7 @@ class ActualShipment(TimestampMixin, SoftDeleteMixin, Base):
         Index("idx_actual_shipments_date", "shipment_date"),
         Index("idx_actual_shipments_client_date", "client_id", "shipment_date"),
         Index("idx_actual_shipments_loading_point", "loading_point"),
+        Index("idx_actual_shipments_invoice", "invoice_number"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

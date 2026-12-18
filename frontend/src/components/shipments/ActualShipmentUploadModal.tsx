@@ -95,6 +95,30 @@ export function ActualShipmentUploadModal({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 16 }}>
           {fileName ? <Typography.Text type="secondary">Файл: {fileName}</Typography.Text> : null}
           <Typography.Paragraph style={{ marginBottom: 0 }}>{preview.message}</Typography.Paragraph>
+          {preview.updated_orders > 0 || preview.unchanged_orders > 0 ? (
+            <Alert
+              type="info"
+              showIcon
+              message="Сверка по транспортным заказам"
+              description={
+                <div>
+                  {preview.updated_orders > 0 ? (
+                    <div>
+                      Обновлено: {preview.updated_orders} ТЗ
+                      <div style={{ maxHeight: 160, overflow: 'auto' }}>
+                        {preview.updated_order_numbers.map((number) => (
+                          <div key={number}>{number}</div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {preview.unchanged_orders > 0 ? (
+                    <div>Не обновлялись: {preview.unchanged_orders} ТЗ</div>
+                  ) : null}
+                </div>
+              }
+            />
+          ) : null}
           {preview.preview.length > 0 ? (
             <Table
               size="small"

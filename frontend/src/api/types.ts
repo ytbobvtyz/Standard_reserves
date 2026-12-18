@@ -1493,6 +1493,10 @@ export interface ActualShipmentUploadResult {
   valid_rows: number
   inserted: number
   skipped_rows: number
+  rows_without_order: number
+  updated_orders: number
+  unchanged_orders: number
+  updated_order_numbers: string[]
   errors: number
   message: string
   preview: ActualShipmentPreviewRow[]

@@ -26,6 +26,10 @@ const preview: ActualShipmentUploadResult = {
   valid_rows: 1,
   inserted: 0,
   skipped_rows: 0,
+  rows_without_order: 0,
+  updated_orders: 1,
+  unchanged_orders: 3,
+  updated_order_numbers: ['ТЗ-15'],
   errors: 1,
   message: 'К загрузке 1 строк, ошибок 1. Данные не сохранены.',
   preview: [
@@ -263,6 +267,9 @@ describe('ActualShipmentsPage', () => {
       expect(uploadShipments).toHaveBeenCalledWith(file, false)
     })
     expect(await screen.findByText(/К загрузке 1 строк/)).toBeTruthy()
+    expect(screen.getByText(/Обновлено: 1 ТЗ/)).toBeTruthy()
+    expect(screen.getByText('ТЗ-15')).toBeTruthy()
+    expect(screen.getByText(/Не обновлялись: 3 ТЗ/)).toBeTruthy()
     expect(screen.getByText(/999 — Чужой клиент: 1/)).toBeTruthy()
     expect(screen.getByText(/Строка 3: Вес нетто должен быть больше 0/)).toBeTruthy()
 

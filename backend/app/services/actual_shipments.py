@@ -1,5 +1,6 @@
+from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from io import BytesIO
 from typing import Any
@@ -7,7 +8,7 @@ from uuid import UUID
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.comments import Comment
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -94,7 +95,7 @@ HEADER_HINTS = {
     "E1": "Наименование продукции из ERP. Справочное, в базу не пишется.",
     "F1": "Вес нетто в килограммах, больше 0. Обязательное.",
     "G1": "Дата ОМ, ДД.ММ.ГГГГ. Пустая ячейка — строка пропускается.",
-    "H1": "Транспортный заказ, до 25 символов.",
+    "H1": "Транспортный заказ, до 25 символов. Без номера строка не загружается.",
     "I1": "Описание маршрута, до 50 символов.",
 }
 
@@ -118,6 +119,13 @@ class _ValidRow:
     raw: _RawRow
     client: Client
     product: Product
+
+
+@dataclass
+class _RowError:
+    row: int
+    message: str
+    invoice_number: str | None = None
 
 
 def _check_period(date_from: date | None, date_to: date | None) -> None:
@@ -328,9 +336,22 @@ def _load_workbook(content: bytes, filename: str):
     return rows
 
 
+def _invoice_number(row: tuple[Any, ...], columns: dict[str, int]) -> str | None:
+    if "invoice_number" not in columns:
+        return None
+    try:
+        return _parse_optional(
+            _cell(row, columns, "invoice_number"),
+            "Транспортный заказ",
+            25,
+        )
+    except ValueError:
+        return None
+
+
 def _parse_rows(
     rows: list[tuple[Any, ...]],
-) -> tuple[list[_RawRow], list[ActualShipmentError], int, int]:
+) -> tuple[list[_RawRow], list[_RowError], int, int]:
     columns = _header_map(rows[0])
     missing = [
         REQUIRED_LABELS[name] for name in REQUIRED_COLUMNS if name not in columns
@@ -342,7 +363,7 @@ def _parse_rows(
             "В файле нет колонок: " + ", ".join(missing),
         )
     parsed: list[_RawRow] = []
-    errors: list[ActualShipmentError] = []
+    errors: list[_RowError] = []
     total = 0
     skipped = 0
     for excel_row, row in enumerate(rows[1:], start=2):
@@ -352,6 +373,7 @@ def _parse_rows(
         if _is_blank(_cell(row, columns, "shipment_date")):
             skipped += 1
             continue
+        invoice_number = _invoice_number(row, columns)
         try:
             parsed.append(
                 _RawRow(
@@ -389,7 +411,13 @@ def _parse_rows(
                 )
             )
         except ValueError as exc:
-            errors.append(ActualShipmentError(row=excel_row, message=str(exc)))
+            errors.append(
+                _RowError(
+                    row=excel_row,
+                    message=str(exc),
+                    invoice_number=invoice_number,
+                )
+            )
     return parsed, errors, total, skipped
 
 
@@ -435,6 +463,70 @@ def _preview_row(item: _ValidRow) -> ActualShipmentPreviewRow:
     )
 
 
+def _quantity_key(value: Decimal) -> Decimal:
+    return Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _signature(pairs: list[tuple[int, Decimal]]) -> Counter[tuple[int, Decimal]]:
+    return Counter((code, _quantity_key(quantity)) for code, quantity in pairs)
+
+
+def _remember_missing_client(
+    bucket: dict[int, ActualShipmentMissingClient],
+    item: _RawRow,
+) -> None:
+    known = bucket.get(item.client_code)
+    if known is None:
+        bucket[item.client_code] = ActualShipmentMissingClient(
+            client_code=item.client_code,
+            client_name=item.file_client_name,
+            rows=1,
+        )
+        return
+    known.rows += 1
+
+
+def _remember_missing_product(
+    bucket: dict[int, ActualShipmentMissingProduct],
+    item: _RawRow,
+) -> None:
+    known = bucket.get(item.product_code)
+    if known is None:
+        bucket[item.product_code] = ActualShipmentMissingProduct(
+            product_code=item.product_code,
+            product_name=item.file_product_name,
+            rows=1,
+        )
+        return
+    known.rows += 1
+
+
+async def _existing_signatures(
+    db: AsyncSession,
+    numbers: set[str],
+) -> dict[str, Counter[tuple[int, Decimal]]]:
+    if not numbers:
+        return {}
+    result = await db.execute(
+        select(
+            ActualShipment.invoice_number,
+            ActualShipment.product_code,
+            ActualShipment.quantity,
+        ).where(
+            ActualShipment.invoice_number.in_(numbers),
+            ActualShipment.deleted_at.is_(None),
+        )
+    )
+    grouped: dict[str, Counter[tuple[int, Decimal]]] = {}
+    for invoice_number, product_code, quantity in result.all():
+        if invoice_number is None:
+            continue
+        grouped.setdefault(invoice_number, Counter())[
+            (product_code, _quantity_key(quantity))
+        ] += 1
+    return grouped
+
+
 def _result_message(
     *,
     saved: bool,
@@ -444,14 +536,23 @@ def _result_message(
     skipped_rows: int,
     missing_clients: int,
     missing_products: int,
+    rows_without_order: int,
+    updated_orders: int,
+    unchanged_orders: int,
 ) -> str:
     notes: list[str] = []
     if skipped_rows:
         notes.append(f"без даты отгрузки {skipped_rows}")
+    if rows_without_order:
+        notes.append(f"без транспортного заказа {rows_without_order}")
     if missing_clients:
         notes.append(f"клиентов нет в справочнике {missing_clients}")
     if missing_products:
         notes.append(f"продуктов нет в справочнике {missing_products}")
+    if updated_orders:
+        notes.append(f"обновлено {updated_orders} ТЗ")
+    if unchanged_orders:
+        notes.append(f"не обновлялись {unchanged_orders} ТЗ")
     if saved and not notes and errors == 0:
         return f"Сохранено {inserted}, ошибок 0"
     tail = ", ".join(notes)
@@ -468,6 +569,21 @@ def _result_message(
     return f"{text}. Данные не сохранены."
 
 
+def _shipment(item: _ValidRow, user_id: UUID) -> ActualShipment:
+    raw = item.raw
+    return ActualShipment(
+        client_id=item.client.id,
+        product_code=item.product.code,
+        quantity=raw.quantity,
+        unit=WEIGHT_UNIT,
+        shipment_date=raw.shipment_date,
+        loading_point=raw.loading_point,
+        invoice_number=raw.invoice_number,
+        route=raw.route,
+        uploaded_by=user_id,
+    )
+
+
 async def upload_shipments(
     db: AsyncSession,
     content: bytes,
@@ -477,39 +593,82 @@ async def upload_shipments(
     confirm: bool,
 ) -> ActualShipmentUploadResult:
     rows = _load_workbook(content, filename)
-    parsed, errors, total, skipped_rows = _parse_rows(rows)
+    parsed, row_errors, total, skipped_rows = _parse_rows(rows)
     clients = await _clients_by_code(db, {item.client_code for item in parsed})
     products = await _products_by_code(db, {item.product_code for item in parsed})
-    valid: list[_ValidRow] = []
     missing_client_rows: dict[int, ActualShipmentMissingClient] = {}
     missing_product_rows: dict[int, ActualShipmentMissingProduct] = {}
+    rows_without_order = 0
+    blocked_orders = {
+        error.invoice_number for error in row_errors if error.invoice_number is not None
+    }
+    candidates: list[_ValidRow] = []
     for item in parsed:
         client = clients.get(item.client_code)
         product = products.get(item.product_code)
         if client is None:
-            known = missing_client_rows.get(item.client_code)
-            if known is None:
-                missing_client_rows[item.client_code] = ActualShipmentMissingClient(
-                    client_code=item.client_code,
-                    client_name=item.file_client_name,
-                    rows=1,
-                )
-            else:
-                known.rows += 1
+            _remember_missing_client(missing_client_rows, item)
         if product is None:
-            known_product = missing_product_rows.get(item.product_code)
-            if known_product is None:
-                missing_product_rows[item.product_code] = ActualShipmentMissingProduct(
-                    product_code=item.product_code,
-                    product_name=item.file_product_name,
-                    rows=1,
-                )
-            else:
-                known_product.rows += 1
-        if client is None or product is None:
+            _remember_missing_product(missing_product_rows, item)
+        if item.invoice_number is None:
+            if client is not None and product is not None:
+                rows_without_order += 1
             continue
-        valid.append(_ValidRow(raw=item, client=client, product=product))
-    errors.sort(key=lambda item: item.row)
+        if client is None or product is None:
+            blocked_orders.add(item.invoice_number)
+            continue
+        candidates.append(_ValidRow(raw=item, client=client, product=product))
+
+    ready: list[_ValidRow] = []
+    for item in candidates:
+        number = item.raw.invoice_number
+        if number in blocked_orders:
+            row_errors.append(
+                _RowError(
+                    row=item.raw.row,
+                    message=(
+                        f"Транспортный заказ {number} не загружен целиком, "
+                        "потому что не все его строки прошли проверку"
+                    ),
+                    invoice_number=number,
+                )
+            )
+            continue
+        ready.append(item)
+
+    orders: dict[str, list[_ValidRow]] = {}
+    order_sequence: list[str] = []
+    for item in ready:
+        number = item.raw.invoice_number
+        if number is None:
+            continue
+        if number not in orders:
+            order_sequence.append(number)
+            orders[number] = []
+        orders[number].append(item)
+
+    existing = await _existing_signatures(db, set(orders))
+    to_save: list[_ValidRow] = []
+    updated_order_numbers: list[str] = []
+    unchanged_orders = 0
+    for number in order_sequence:
+        items = orders[number]
+        signature = _signature(
+            [(item.product.code, item.raw.quantity) for item in items]
+        )
+        current = existing.get(number)
+        if current is None:
+            to_save.extend(items)
+        elif current == signature:
+            unchanged_orders += 1
+        else:
+            updated_order_numbers.append(number)
+            to_save.extend(items)
+
+    row_errors.sort(key=lambda item: item.row)
+    errors = [
+        ActualShipmentError(row=item.row, message=item.message) for item in row_errors
+    ]
     missing_clients = sorted(
         missing_client_rows.values(),
         key=lambda item: item.client_code,
@@ -520,51 +679,60 @@ async def upload_shipments(
     )
 
     inserted = 0
-    if confirm and valid:
-        for item in valid:
-            raw = item.raw
-            db.add(
-                ActualShipment(
-                    client_id=item.client.id,
-                    product_code=item.product.code,
-                    quantity=raw.quantity,
-                    unit=WEIGHT_UNIT,
-                    shipment_date=raw.shipment_date,
-                    loading_point=raw.loading_point,
-                    invoice_number=raw.invoice_number,
-                    route=raw.route,
-                    uploaded_by=user_id,
+    if confirm and to_save:
+        if updated_order_numbers:
+            now = datetime.now(UTC)
+            await db.execute(
+                update(ActualShipment)
+                .where(
+                    ActualShipment.invoice_number.in_(updated_order_numbers),
+                    ActualShipment.deleted_at.is_(None),
                 )
+                .values(deleted_at=now, updated_at=now)
             )
+        for item in to_save:
+            db.add(_shipment(item, user_id))
         record_activity(
             db,
             event_type="actual_shipments_uploaded",
             user_id=user_id,
             entity_type="upload",
             label="Загрузка реализации",
-            details={"filename": filename, "inserted": len(valid)},
+            details={
+                "filename": filename,
+                "inserted": len(to_save),
+                "updated_orders": len(updated_order_numbers),
+                "unchanged_orders": unchanged_orders,
+            },
         )
         await db.commit()
-        inserted = len(valid)
+        inserted = len(to_save)
 
     saved = confirm and inserted > 0
     return ActualShipmentUploadResult(
         saved=saved,
         total_rows=total,
-        valid_rows=len(valid),
+        valid_rows=len(to_save),
         inserted=inserted,
         skipped_rows=skipped_rows,
+        rows_without_order=rows_without_order,
+        updated_orders=len(updated_order_numbers),
+        unchanged_orders=unchanged_orders,
+        updated_order_numbers=updated_order_numbers,
         errors=len(errors),
         message=_result_message(
             saved=saved,
-            valid_rows=len(valid),
+            valid_rows=len(to_save),
             errors=len(errors),
             inserted=inserted,
             skipped_rows=skipped_rows,
             missing_clients=len(missing_clients),
             missing_products=len(missing_products),
+            rows_without_order=rows_without_order,
+            updated_orders=len(updated_order_numbers),
+            unchanged_orders=unchanged_orders,
         ),
-        preview=[_preview_row(item) for item in valid[:PREVIEW_LIMIT]],
+        preview=[_preview_row(item) for item in to_save[:PREVIEW_LIMIT]],
         error_details=errors,
         missing_clients=missing_clients,
         missing_products=missing_products,
