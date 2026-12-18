@@ -60,6 +60,7 @@ const initialMonthRange = defaultStockRange('month', dayjs())
 
 export function AnalyticsPage() {
   const [productCode, setProductCode] = useState<number | undefined>()
+  const [productGtin, setProductGtin] = useState<string | null>(null)
   const [materialName, setMaterialName] = useState('')
   const [materialActive, setMaterialActive] = useState(true)
   const [related, setRelated] = useState<RelatedProduct[]>([])
@@ -312,6 +313,7 @@ export function AnalyticsPage() {
 
   const onProduct = (code: number | undefined, product?: ProductListItem | null) => {
     setProductCode(code)
+    setProductGtin(product?.gtin?.trim() || null)
     setMaterialName(product?.name ?? '')
     setMaterialActive(product?.is_active !== false)
     setRelated([])
@@ -337,6 +339,16 @@ export function AnalyticsPage() {
               onChange={onProduct}
             />
           </div>
+          {productCode ? (
+            <div style={{ minWidth: 160 }}>
+              <Typography.Text type="secondary">GTIN</Typography.Text>
+              <div>
+                <Typography.Text data-testid="product-gtin">
+                  {productGtin || '—'}
+                </Typography.Text>
+              </div>
+            </div>
+          ) : null}
           <div style={{ minWidth: 240 }}>
             <Typography.Text type="secondary">Подразделение</Typography.Text>
             <Select

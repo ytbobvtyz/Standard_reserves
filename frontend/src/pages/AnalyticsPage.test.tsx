@@ -110,7 +110,15 @@ describe('AnalyticsPage', () => {
     getProducts.mockResolvedValue({
       data: {
         status: 'success',
-        data: [{ code: 10001, name: 'Масло', category: 'A', is_active: true }],
+        data: [
+          {
+            code: 10001,
+            name: 'Масло',
+            category: 'A',
+            is_active: true,
+            gtin: '4601234567890',
+          },
+        ],
       },
     })
     getRelated.mockResolvedValue({
@@ -166,6 +174,7 @@ describe('AnalyticsPage', () => {
     expect(getStockBounds).not.toHaveBeenCalled()
     expect(getStockDynamics.mock.calls.at(-1)?.[0]).not.toHaveProperty('stock_product_codes')
     expect(screen.queryByText('История изменения материала')).toBeNull()
+    expect(screen.getByTestId('product-gtin').textContent).toBe('4601234567890')
     const legend = await screen.findByTestId('stock-legend')
     expect(legend.textContent).toContain('Норматив')
     expect(legend.textContent).toContain('Мин. остаток')
@@ -192,6 +201,19 @@ describe('AnalyticsPage', () => {
     expect(table.textContent).toContain('—')
     expect(table.textContent).toContain('Среднее')
     expect(table.textContent).toContain('13,5')
+  })
+
+  it('shows a dash when the product has no GTIN', async () => {
+    getProducts.mockResolvedValue({
+      data: {
+        status: 'success',
+        data: [{ code: 10001, name: 'Масло', category: 'A', is_active: true, gtin: null }],
+      },
+    })
+    render(<AnalyticsPage />)
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Продукт' }))
+    fireEvent.click(await screen.findByText('10001 — Масло'))
+    expect(await screen.findByTestId('product-gtin')).toHaveProperty('textContent', '—')
   })
 
   it('keeps the physical stock line while filters change', async () => {
