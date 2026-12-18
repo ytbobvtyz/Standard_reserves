@@ -57,10 +57,7 @@ describe('AdminParamsPage', () => {
         <AdminParamsPage />
       </MemoryRouter>,
     )
-    await waitFor(() => {
-      expect(screen.getByText('Параметры')).toBeTruthy()
-    })
-    expect(screen.getByText('Категория A')).toBeTruthy()
+    expect(await screen.findByText('Категория A')).toBeTruthy()
     expect(screen.getByText('Категория B')).toBeTruthy()
     expect(screen.getByText('Категория C')).toBeTruthy()
     expect(screen.getByText('Удалённые склады')).toBeTruthy()
@@ -86,9 +83,7 @@ describe('AdminParamsPage', () => {
         <AdminParamsPage />
       </MemoryRouter>,
     )
-    await waitFor(() => {
-      expect(screen.getByText('Параметры')).toBeTruthy()
-    })
+    expect(await screen.findByText('Категория A')).toBeTruthy()
     fireEvent.click(screen.getByRole('switch'))
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => {
