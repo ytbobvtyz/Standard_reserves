@@ -1,6 +1,8 @@
 import api from './client'
 import type {
   ApiSuccess,
+  DraftItemExportInput,
+  DraftItemsImportResult,
   OptimalCalculateData,
   OptimalCalculateItem,
   OverlappingRequestRef,
@@ -10,6 +12,7 @@ import type {
   RequestListItem,
   RequestListParams,
   RequestStatusData,
+  RequestType,
 } from './types'
 
 export const requestsApi = {
@@ -72,6 +75,22 @@ export const requestsApi = {
       { request_ids: requestIds },
       { responseType: 'blob' },
     ),
+
+  exportDraftItems: (payload: {
+    request_type: RequestType
+    items: DraftItemExportInput[]
+  }) =>
+    api.post<Blob>('/requests/draft-items/export', payload, { responseType: 'blob' }),
+
+  importDraftItems: (file: File, requestType: RequestType) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('request_type', requestType)
+    return api.post<ApiSuccess<DraftItemsImportResult>>(
+      '/requests/draft-items/import',
+      form,
+    )
+  },
 
   updateExpiry: (id: string, expiry_date: string) =>
     api.patch<

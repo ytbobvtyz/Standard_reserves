@@ -48,6 +48,16 @@ export function getApiErrorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
+export function getApiErrorDetails(
+  error: unknown,
+): Array<{ field?: string; row?: number; message: string }> {
+  if (!axios.isAxiosError(error)) {
+    return []
+  }
+  const payload = error.response?.data as ApiErrorBody | undefined
+  return payload?.error?.details ?? []
+}
+
 api.interceptors.request.use((config) => {
   const token = getStoredAccessToken()
   if (token) {

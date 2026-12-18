@@ -48,7 +48,7 @@ export interface ApiErrorBody {
   error: {
     code: string
     message: string
-    details?: Array<{ field?: string; message: string }>
+    details?: Array<{ field?: string; row?: number; message: string }>
   }
 }
 
@@ -145,6 +145,36 @@ export interface RequestCreatePayload {
   items: RequestItemPayload[]
   comment?: string
   auto_complete_previous?: boolean
+}
+
+export interface DraftItemExportInput {
+  product_code: number
+  warehouse_code?: number | null
+  quantity_requested?: number | null
+  unit?: 'шт' | 'т' | null
+}
+
+export interface DraftItemImportRow {
+  product_code: number
+  product_name: string
+  category: string
+  weight_kg: number
+  pallet_qty: number | null
+  warehouse_code: number
+  warehouse_name: string
+  long_distance: boolean
+  quantity_requested: number
+  unit: 'шт' | 'т'
+}
+
+export interface DraftItemRowMessage {
+  row: number
+  message: string
+}
+
+export interface DraftItemsImportResult {
+  items: DraftItemImportRow[]
+  warnings: DraftItemRowMessage[]
 }
 
 export interface OptimalCalculateItem {

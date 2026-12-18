@@ -2,12 +2,13 @@ from datetime import date
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db, require_roles
+from app.core.exceptions import APIError
 from app.core.pagination import paginate
 from app.models.request import Request
 from app.models.request_item import RequestItem
@@ -20,6 +21,8 @@ from app.schemas.common import (
 )
 from app.schemas.optimal import OptimalCalculateData, OptimalCalculateRequest
 from app.schemas.request import (
+    DraftItemsExportBody,
+    DraftItemsImportResult,
     OverlappingNormativesData,
     OverlappingNormativesQuery,
     OverlappingRequestRef,
@@ -40,6 +43,10 @@ from app.services.activity import commit_activity
 from app.services.normative_dates import find_overlapping_requests
 from app.services.optimal_stock import calculate_optimal
 from app.services.params import load_coefficient_set
+from app.services.request_draft_excel import (
+    export_draft_items_xlsx,
+    import_draft_items_xlsx,
+)
 from app.services.request_expiry import expire_elapsed_requests
 from app.services.request_resume import resume_request
 from app.services.requests import (
@@ -61,6 +68,7 @@ from app.services.requests import (
 )
 
 EXPORT_REQUESTS = require_roles("commercial", "logistics", "admin")
+MAX_UPLOAD_SIZE = 10 * 1024 * 1024
 
 router = APIRouter(tags=["Запросы"])
 
@@ -143,6 +151,46 @@ async def export_requests(
         ),
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.post("/requests/draft-items/export")
+async def export_draft_items(
+    body: DraftItemsExportBody,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    content = await export_draft_items_xlsx(db, current_user, body)
+    filename = f"request_items_{date.today().isoformat()}.xlsx"
+    return Response(
+        content=content,
+        media_type=(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ),
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post(
+    "/requests/draft-items/import",
+    response_model=SuccessResponse[DraftItemsImportResult],
+)
+async def import_draft_items(
+    request_type: Literal["normative", "one_time"] = Form(...),
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> SuccessResponse[DraftItemsImportResult]:
+    content = await file.read()
+    if len(content) > MAX_UPLOAD_SIZE:
+        raise APIError(400, "INVALID_FILE", "Размер файла не должен превышать 10 МБ")
+    data = await import_draft_items_xlsx(
+        db,
+        current_user,
+        content,
+        file.filename or "items.xlsx",
+        request_type,
+    )
+    return SuccessResponse(data=data)
 
 
 @router.get("/requests", response_model=PaginatedResponse[list[RequestListItem]])

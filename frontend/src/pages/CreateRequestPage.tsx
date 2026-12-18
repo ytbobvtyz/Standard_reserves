@@ -36,6 +36,7 @@ import {
   type ClientFormValues,
 } from '../components/clients/ClientFormModal'
 import { OptimalStockModal } from '../components/requests/OptimalStockModal'
+import { RequestItemsExcelActions } from '../components/requests/RequestItemsExcelActions'
 import { SendNormativeModal } from '../components/requests/OverlappingNormatives'
 import { ProductAutocomplete } from '../components/requests/ProductAutocomplete'
 import { useAuthStore } from '../stores/auth'
@@ -52,7 +53,7 @@ import {
 } from '../utils/expiryDate'
 import { formatInitiator } from '../utils/format'
 import { kgToRequestQuantity } from '../utils/optimalStock'
-import { ceilToPallet } from '../utils/pallet'
+import { ceilToPallet, formatRequestPallets } from '../utils/pallet'
 import {
   calculateRequirement,
   categoryLabel,
@@ -89,9 +90,9 @@ interface FormValues {
 }
 
 const ITEM_GRID =
-  'minmax(560px, 3.4fr) minmax(180px, 1.2fr) 200px 80px 110px 120px 150px 28px'
+  'minmax(560px, 3.4fr) minmax(180px, 1.2fr) 200px 80px 90px 110px 120px 150px 28px'
 const ITEM_GRID_ONE_TIME =
-  'minmax(560px, 3.4fr) minmax(180px, 1.2fr) 110px 80px 28px'
+  'minmax(560px, 3.4fr) minmax(180px, 1.2fr) 110px 80px 90px 28px'
 
 function RequestItemRow({
   field,
@@ -114,6 +115,14 @@ function RequestItemRow({
   const category = Form.useWatch(['items', field.name, 'category'], form)
   const quantity = Form.useWatch(['items', field.name, 'quantity_requested'], form)
   const unit = Form.useWatch(['items', field.name, 'unit'], form) ?? 'т'
+  const palletQty = Form.useWatch(['items', field.name, 'pallet_qty'], form) as
+    | number
+    | null
+    | undefined
+  const weightKg = Form.useWatch(['items', field.name, 'weight_kg'], form) as
+    | number
+    | null
+    | undefined
   const warehouseCode = Form.useWatch(['items', field.name, 'warehouse_code'], form)
   const warehouse = warehouses.find((item) => item.code === warehouseCode)
   const longDistance = warehouse == null ? undefined : Boolean(warehouse.long_distance)
@@ -172,7 +181,7 @@ function RequestItemRow({
           gap: 8,
           alignItems: 'start',
           marginBottom: 8,
-          minWidth: isOneTime ? 960 : 1420,
+          minWidth: isOneTime ? 1050 : 1510,
         }}
       >
         <Form.Item
@@ -229,6 +238,11 @@ function RequestItemRow({
           onChange={(nextUnit) => roundCurrent(nextUnit)}
         />
       </Form.Item>
+      <Typography.Text style={{ paddingTop: 5 }}>
+        {quantity == null
+          ? '—'
+          : formatRequestPallets(Number(quantity), palletQty, unit, weightKg)}
+      </Typography.Text>
       {!isOneTime ? (
         <>
           <Typography.Text style={{ paddingTop: 5 }}>{categoryLabel(category, coeffs)}</Typography.Text>
@@ -602,11 +616,42 @@ export function CreateRequestPage() {
             <Typography.Title level={5} style={{ margin: 0 }}>
               Позиции
             </Typography.Title>
-            {!isOneTime ? (
-              <Button loading={optimalLoading} onClick={() => void openOptimal()}>
-                🪄 Рассчитать оптимальный запас
-              </Button>
-            ) : null}
+            <Space wrap>
+              <RequestItemsExcelActions
+                requestType={requestType === 'one_time' ? 'one_time' : 'normative'}
+                items={(watchedItems ?? [])
+                  .filter((item) => item?.product_code != null)
+                  .map((item) => ({
+                    product_code: Number(item.product_code),
+                    warehouse_code:
+                      item.warehouse_code == null ? null : Number(item.warehouse_code),
+                    quantity_requested:
+                      item.quantity_requested == null
+                        ? null
+                        : Number(item.quantity_requested),
+                    unit: item.unit ?? null,
+                  }))}
+                onApply={(rows) => {
+                  form.setFieldsValue({
+                    items: rows.map((row) => ({
+                      product_code: row.product_code,
+                      product_name: row.product_name,
+                      warehouse_code: row.warehouse_code,
+                      quantity_requested: row.quantity_requested,
+                      unit: row.unit,
+                      category: row.category,
+                      pallet_qty: row.pallet_qty,
+                      weight_kg: row.weight_kg,
+                    })),
+                  })
+                }}
+              />
+              {!isOneTime ? (
+                <Button loading={optimalLoading} onClick={() => void openOptimal()}>
+                  🪄 Рассчитать оптимальный запас
+                </Button>
+              ) : null}
+            </Space>
           </div>
           {palletMultiple ? (
             <Alert
@@ -637,7 +682,7 @@ export function CreateRequestPage() {
                     gap: 8,
                     marginBottom: 8,
                     fontWeight: 600,
-                    minWidth: isOneTime ? 960 : 1420,
+                    minWidth: isOneTime ? 1050 : 1510,
                   }}
                 >
                   <span>Артикул</span>
@@ -653,6 +698,7 @@ export function CreateRequestPage() {
                     </span>
                   )}
                   <span>Ед</span>
+                  <span>Паллет</span>
                   {!isOneTime ? (
                     <>
                       <span>Категория</span>

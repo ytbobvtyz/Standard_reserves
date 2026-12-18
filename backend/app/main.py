@@ -68,8 +68,15 @@ app.add_middleware(
 app.include_router(api_router)
 
 
-def error_body(code: str, message: str) -> dict[str, object]:
-    return {"status": "error", "error": {"code": code, "message": message}}
+def error_body(
+    code: str,
+    message: str,
+    details: list[dict[str, object]] | None = None,
+) -> dict[str, object]:
+    error: dict[str, object] = {"code": code, "message": message}
+    if details:
+        error["details"] = details
+    return {"status": "error", "error": error}
 
 
 @app.exception_handler(APIError)
@@ -78,7 +85,7 @@ async def api_error_handler(_request: Request, exc: APIError) -> JSONResponse:
     headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
     return JSONResponse(
         status_code=exc.status_code,
-        content=error_body(exc.code, exc.message),
+        content=error_body(exc.code, exc.message, exc.details),
         headers=headers,
     )
 

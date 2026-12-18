@@ -301,3 +301,38 @@ class RequestExpiryData(BaseModel):
     status: str
     expiry_date: date | None = None
     updated_at: datetime
+
+
+class DraftItemExportRow(BaseModel):
+    product_code: int
+    warehouse_code: int | None = None
+    quantity_requested: DecimalNumber | None = None
+    unit: Literal["шт", "т"] | None = None
+
+
+class DraftItemsExportBody(BaseModel):
+    request_type: Literal["normative", "one_time"]
+    items: list[DraftItemExportRow] = Field(default_factory=list)
+
+
+class DraftItemRowMessage(BaseModel):
+    row: int
+    message: str
+
+
+class DraftItemImportRow(BaseModel):
+    product_code: int
+    product_name: str
+    category: str
+    weight_kg: DecimalNumber
+    pallet_qty: int | None = None
+    warehouse_code: int
+    warehouse_name: str
+    long_distance: bool = False
+    quantity_requested: DecimalNumber
+    unit: Literal["шт", "т"]
+
+
+class DraftItemsImportResult(BaseModel):
+    items: list[DraftItemImportRow]
+    warnings: list[DraftItemRowMessage] = Field(default_factory=list)

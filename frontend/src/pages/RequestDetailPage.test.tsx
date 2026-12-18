@@ -11,6 +11,8 @@ const removeRequest = vi.fn()
 const updateExpiry = vi.fn()
 const exportExcel = vi.fn()
 const downloadBlob = vi.fn()
+const updateRequest = vi.fn()
+const importDraftItems = vi.fn()
 
 vi.mock('../api/requests', () => ({
   requestsApi: {
@@ -21,6 +23,9 @@ vi.mock('../api/requests', () => ({
     resume: vi.fn(),
     updateExpiry: (...args: unknown[]) => updateExpiry(...args),
     exportExcel: (...args: unknown[]) => exportExcel(...args),
+    update: (...args: unknown[]) => updateRequest(...args),
+    importDraftItems: (...args: unknown[]) => importDraftItems(...args),
+    exportDraftItems: vi.fn(),
   },
 }))
 
@@ -85,6 +90,8 @@ describe('RequestDetailPage', () => {
     updateExpiry.mockReset()
     exportExcel.mockReset()
     downloadBlob.mockReset()
+    updateRequest.mockReset()
+    importDraftItems.mockReset()
     getRequest.mockResolvedValue({ data: { status: 'success', data: request } })
     getHistory.mockResolvedValue({
       data: {
@@ -215,6 +222,7 @@ describe('RequestDetailPage', () => {
       expect(screen.getByText("ООО 'Ромашка'")).toBeTruthy()
     })
     expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Загрузить позиции/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Изменить дату' }))
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeTruthy()
     expect(
@@ -388,5 +396,76 @@ describe('RequestDetailPage', () => {
       expect.any(Blob),
       'requests_export_2026-10-27.xlsx',
     )
+  })
+
+  it('replaces draft positions from excel and does not send the header', async () => {
+    getRequest.mockResolvedValue({
+      data: {
+        status: 'success',
+        data: {
+          ...request,
+          status: 'draft',
+          expiry_date: '2026-12-31',
+          initiator_comment: 'Комментарий коммерсанта',
+        },
+      },
+    })
+    importDraftItems.mockResolvedValue({
+      data: {
+        status: 'success',
+        data: {
+          items: [
+            {
+              product_code: 10002,
+              product_name: 'Корпус',
+              category: 'B',
+              weight_kg: 2.5,
+              pallet_qty: null,
+              warehouse_code: 2002,
+              warehouse_name: 'Склад Владивосток',
+              long_distance: true,
+              quantity_requested: 7,
+              unit: 'шт',
+            },
+          ],
+          warnings: [],
+        },
+      },
+    })
+    updateRequest.mockResolvedValue({
+      data: {
+        status: 'success',
+        data: { id: request.id, status: 'draft', updated_at: request.updated_at },
+      },
+    })
+
+    render(
+      <MemoryRouter initialEntries={[`/requests/${request.id}`]}>
+        <Routes>
+          <Route path="/requests/:id" element={<RequestDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('button', { name: /Загрузить позиции/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Выгрузить в Excel/ })).toBeTruthy()
+    const input = screen.getByLabelText('Файл позиций Excel', { hidden: true })
+    fireEvent.change(input, {
+      target: { files: [new File(['xlsx'], 'items.xlsx')] },
+    })
+    expect(await screen.findByText(/не изменятся/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Заменить' }))
+    await waitFor(() => {
+      expect(updateRequest).toHaveBeenCalledWith(request.id, {
+        items: [
+          {
+            product_code: 10002,
+            warehouse_code: 2002,
+            quantity_requested: 7,
+            unit: 'шт',
+          },
+        ],
+      })
+    })
   })
 })

@@ -32,6 +32,7 @@ import {
   OverlappingNormativesNotice,
   SendNormativeModal,
 } from '../components/requests/OverlappingNormatives'
+import { RequestItemsExcelActions } from '../components/requests/RequestItemsExcelActions'
 import { ResumeRequestModal } from '../components/requests/ResumeRequestModal'
 import { StatusBadge } from '../components/common/StatusBadge'
 import { useAuthStore } from '../stores/auth'
@@ -442,7 +443,36 @@ export function RequestDetailPage() {
           ) : null}
         </Descriptions>
       </Card>
-      <Card title="Позиции">
+      <Card
+        title="Позиции"
+        extra={
+          isOwner && isDraft && request ? (
+            <RequestItemsExcelActions
+              requestType={request.request_type === 'one_time' ? 'one_time' : 'normative'}
+              items={request.items.map((item) => ({
+                product_code: item.product.code,
+                warehouse_code: item.warehouse.code,
+                quantity_requested: item.quantity_requested,
+                unit: item.unit === 'т' ? 'т' : 'шт',
+              }))}
+              onApply={async (rows) => {
+                if (!id) {
+                  return
+                }
+                await requestsApi.update(id, {
+                  items: rows.map((row) => ({
+                    product_code: row.product_code,
+                    warehouse_code: row.warehouse_code,
+                    quantity_requested: row.quantity_requested,
+                    unit: row.unit,
+                  })),
+                })
+                await load()
+              }}
+            />
+          ) : null
+        }
+      >
         <Table
           rowKey="id"
           pagination={false}

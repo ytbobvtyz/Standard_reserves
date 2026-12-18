@@ -10,6 +10,8 @@ const getObjects = vi.fn()
 const getProducts = vi.fn()
 const getProduct = vi.fn()
 const getParams = vi.fn()
+const exportDraftItems = vi.fn()
+const importDraftItems = vi.fn()
 
 vi.mock('../api/references', () => ({
   referencesApi: {
@@ -33,6 +35,8 @@ vi.mock('../api/requests', () => ({
       create: vi.fn(),
       submit: vi.fn(),
       calculateOptimal: vi.fn(),
+      exportDraftItems: (...args: unknown[]) => exportDraftItems(...args),
+      importDraftItems: (...args: unknown[]) => importDraftItems(...args),
     },
 }))
 
@@ -45,6 +49,8 @@ describe('CreateRequestPage', () => {
     getProducts.mockReset()
     getProduct.mockReset()
     getParams.mockReset()
+    exportDraftItems.mockReset()
+    importDraftItems.mockReset()
     getObjects.mockResolvedValue({
       data: { status: 'success', data: [] },
     })
@@ -126,6 +132,7 @@ describe('CreateRequestPage', () => {
 
     expect(screen.queryByText('Название')).toBeNull()
     expect(screen.getByText('Артикул')).toBeTruthy()
+    expect(screen.getByText('Паллет')).toBeTruthy()
 
     // Initially normative
     expect(screen.getByText('Категория')).toBeTruthy()
@@ -134,6 +141,7 @@ describe('CreateRequestPage', () => {
 
     // Switch to one-time
     fireEvent.click(screen.getByRole('radio', { name: 'Разовое перемещение' }))
+    expect(screen.getByText('Паллет')).toBeTruthy()
     expect(screen.queryByText('Категория')).toBeNull()
     expect(screen.queryByText('Удалённость')).toBeNull()
     expect(screen.queryByText('Потребность')).toBeNull()
@@ -197,5 +205,103 @@ describe('CreateRequestPage', () => {
     expect(
       screen.queryByRole('button', { name: '🪄 Рассчитать оптимальный запас' }),
     ).toBeNull()
+  })
+
+  it('keeps excel actions for both request types', async () => {
+    render(
+      <MemoryRouter>
+        <CreateRequestPage />
+      </MemoryRouter>,
+    )
+    expect(
+      await screen.findByRole('button', { name: /Выгрузить позиции/ }),
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Загрузить позиции/ })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Разовое перемещение' }))
+    expect(screen.getByRole('button', { name: /Выгрузить позиции/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Загрузить позиции/ })).toBeTruthy()
+  })
+
+  it('replaces form rows from an imported excel file', async () => {
+    getProduct.mockResolvedValue({
+      data: {
+        status: 'success',
+        data: {
+          code: 10001,
+          name: 'Подшипник 6204ZZ',
+          category: 'A',
+          weight_kg: 0.25,
+          is_active: true,
+        },
+      },
+    })
+    importDraftItems.mockResolvedValue({
+      data: {
+        status: 'success',
+        data: {
+          items: [
+            {
+              product_code: 10001,
+              product_name: 'Подшипник 6204ZZ',
+              category: 'A',
+              weight_kg: 0.25,
+              pallet_qty: null,
+              warehouse_code: 2001,
+              warehouse_name: 'Склад Ростов',
+              long_distance: false,
+              quantity_requested: 15,
+              unit: 'шт',
+            },
+          ],
+          warnings: [],
+        },
+      },
+    })
+    render(
+      <MemoryRouter>
+        <CreateRequestPage />
+      </MemoryRouter>,
+    )
+    const input = await screen.findByLabelText('Файл позиций Excel', { hidden: true })
+    fireEvent.change(input, {
+      target: { files: [new File(['xlsx'], 'items.xlsx')] },
+    })
+    expect(await screen.findByText(/не изменятся/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Заменить' }))
+    expect(await screen.findByText(/Подшипник 6204ZZ/)).toBeTruthy()
+    await waitFor(() => {
+      const quantity = screen.getAllByRole('spinbutton').some((input) =>
+        (input as HTMLInputElement).value.startsWith('15'),
+      )
+      expect(quantity).toBe(true)
+    })
+  })
+
+  it('shows row errors and keeps the form when the file is rejected', async () => {
+    importDraftItems.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        data: {
+          status: 'error',
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Файл не загружен. Исправьте строки и загрузите снова.',
+            details: [{ row: 2, message: 'Продукт 999 не найден' }],
+          },
+        },
+      },
+    })
+    render(
+      <MemoryRouter>
+        <CreateRequestPage />
+      </MemoryRouter>,
+    )
+    const input = await screen.findByLabelText('Файл позиций Excel', { hidden: true })
+    fireEvent.change(input, {
+      target: { files: [new File(['xlsx'], 'items.xlsx')] },
+    })
+    expect(await screen.findByText('Строка 2: Продукт 999 не найден')).toBeTruthy()
+    expect(screen.queryByDisplayValue('999')).toBeNull()
   })
 })
